@@ -1,0 +1,128 @@
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.util.zip.Deflater
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
+
+buildscript {
+    repositories {
+        maven { url = 'https://maven.minecraftforge.net/' }
+        mavenCentral()
+    }
+    dependencies {
+        classpath 'net.minecraftforge.gradle:ForgeGradle:2.1-SNAPSHOT'
+    }
+}
+
+apply plugin: 'net.minecraftforge.gradle.forge'
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    testCompile 'junit:junit:4.13.2'
+}
+
+version = '261202-main (beta)'
+group = 'dev.myah'
+archivesBaseName = 'myah-1.8.9'
+
+minecraft {
+    version = '1.8.9-11.15.1.2318-1.8.9'
+    runDir = 'run'
+    mappings = 'stable_22'
+}
+
+sourceCompatibility = targetCompatibility = '1.8'
+sourceSets {
+    agent { java.srcDir 'src/agent/java' }
+    test { compileClasspath += sourceSets.agent.output; runtimeClasspath += sourceSets.agent.output }
+}
+compileTestJava.dependsOn agentClasses
+
+task runtimeAgentJar(type: Jar) {
+    dependsOn agentClasses
+    from sourceSets.agent.output
+    baseName = 'myah-runtime-agent'
+    manifest {
+        attributes 'Agent-Class': 'dev.myah.attach.RuntimeAgent',
+            'Can-Retransform-Classes': 'true',
+            'Main-Class': 'dev.myah.attach.AttachLauncher'
+    }
+}
+build.dependsOn runtimeAgentJar
+task launcherJar(type: Jar) {
+    dependsOn agentClasses
+    from sourceSets.agent.output
+    baseName = 'myah-launcher'
+    manifest {
+        attributes 'Agent-Class': 'dev.myah.attach.RuntimeAgent',
+            'Can-Retransform-Classes': 'true',
+            'Main-Class': 'dev.myah.attach.MyahLauncher'
+    }
+}
+build.dependsOn launcherJar
+if (project.hasProperty('myahOutputDir')) {
+    tasks.withType(Jar) { destinationDir = file(project.property('myahOutputDir')) }
+}
+
+compileJava {
+    options.encoding = 'UTF-8'
+}
+
+processResources {
+    inputs.property 'version', project.version
+    inputs.property 'mcversion', project.minecraft.version
+    from(sourceSets.main.resources.srcDirs) {
+        include 'mcmod.info'
+        expand 'version': project.version, 'mcversion': project.minecraft.version
+    }
+    from(sourceSets.main.resources.srcDirs) {
+        exclude 'mcmod.info'
+    }
+}
+
+jar {
+    manifest {
+        attributes 'FMLAT': ''
+    }
+}
+
+/** Recompresses only the distributable jar with the JDK's strongest standard ZIP mode. */
+task optimizeReleaseJar {
+    dependsOn reobfJar
+    doLast {
+        File output = jar.archivePath
+        File temporary = new File(buildDir, output.name + ".tmp")
+        ZipFile source = new ZipFile(output)
+        ZipOutputStream target = new ZipOutputStream(new BufferedOutputStream(new FileOutputStream(temporary)))
+        try {
+            target.setLevel(Deflater.BEST_COMPRESSION)
+            Enumeration entries = source.entries()
+            byte[] buffer = new byte[8192]
+            while (entries.hasMoreElements()) {
+                ZipEntry entry = entries.nextElement()
+                ZipEntry replacement = new ZipEntry(entry.name)
+                replacement.time = entry.time
+                target.putNextEntry(replacement)
+                if (!entry.directory) {
+                    InputStream input = source.getInputStream(entry)
+                    try {
+                        for (int count; (count = input.read(buffer)) >= 0;) target.write(buffer, 0, count)
+                    } finally {
+                        input.close()
+                    }
+                }
+                target.closeEntry()
+            }
+        } finally {
+            try { target.close() } finally { source.close() }
+        }
+        Files.move(temporary.toPath(), output.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        logger.lifecycle("Release JAR: ${output.absolutePath} (${output.length()} bytes)")
+    }
+}
+
+build.dependsOn optimizeReleaseJar

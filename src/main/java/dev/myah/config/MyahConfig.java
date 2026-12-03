@@ -1,0 +1,698 @@
+package dev.myah.config;
+
+import dev.myah.cosmetic.CapeCatalog;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import org.lwjgl.input.Keyboard;
+
+/** Serializable non-secret preferences. Keep credentials in CredentialsStore. */
+public final class MyahConfig {
+    public static final int CURRENT_VERSION = 28;
+    public static final String USER_SERVICE_URL = "wss://myah.novoline.lol/v1/socket";
+    public static final String LOCAL_USER_SERVICE_URL = "ws://localhost:3712/v1/socket";
+    public static final String USER_MODE_GUEST = "guest";
+    public static final String USER_MODE_ACCOUNT = "account";
+    public static final String OVERLAY_THEME_OG = "OG";
+    public static final String OVERLAY_THEME_ATMOSPHERE = "Atmosphere";
+    public static final String OVERLAY_THEME_GRID = "Grid";
+    public static final String OVERLAY_THEME_MELLOW = "Mellow";
+    public static final String OVERLAY_THEME_SMOOTH = "Smooth";
+    public static final String OVERLAY_THEME_TENACITY = "Tenacity";
+    /** Intentionally blank overlay theme. */
+    public static final String OVERLAY_THEME_MYAU = "myau";
+    public static final String WATERMARK_STYLE_MYAH = "Myah";
+    public static final String WATERMARK_STYLE_SIGMA = "Sigma";
+    public static final List<String> SUPPORTED_WATERMARK_STYLES = Arrays.asList(WATERMARK_STYLE_MYAH, WATERMARK_STYLE_SIGMA);
+    public static final List<String> SUPPORTED_OVERLAY_THEMES = Arrays.asList(
+        OVERLAY_THEME_ATMOSPHERE, OVERLAY_THEME_MELLOW, OVERLAY_THEME_TENACITY);
+    public static final String OVERLAY_DETECTION_GEN_DISCOVERY = "GenDiscovery";
+    /** @deprecated Stored legacy value; use GenDiscovery. */
+    @Deprecated public static final String OVERLAY_DETECTION_NEAR = OVERLAY_DETECTION_GEN_DISCOVERY;
+    public static final String OVERLAY_DETECTION_WHO = "/who";
+    public static final List<String> SUPPORTED_OVERLAY_DETECTIONS = Arrays.asList(
+        OVERLAY_DETECTION_GEN_DISCOVERY, OVERLAY_DETECTION_WHO);
+    public static final String OVERLAY_SORT_NAME = "Name A-Z";
+    public static final String OVERLAY_SORT_STARS = "Stars";
+    public static final String OVERLAY_SORT_FKDR = "FKDR";
+    public static final List<String> SUPPORTED_OVERLAY_SORTS = Arrays.asList(
+        OVERLAY_SORT_NAME, OVERLAY_SORT_STARS, OVERLAY_SORT_FKDR);
+    public static final String STATS_API_MYAH = "Myah";
+    public static final String STATS_API_HYPIXEL = "Hypixel";
+    public static final String STATS_API_PRISM = "Prism";
+    public static final String STATS_API_AURORA = "Aurora";
+    public static final List<String> SUPPORTED_STATS_APIS = Arrays.asList(
+        STATS_API_MYAH, STATS_API_HYPIXEL, STATS_API_PRISM, STATS_API_AURORA);
+    public static final List<String> SUPPORTED_CLICK_GUI_THEMES = Arrays.asList("Rocket", "Classic");
+    public static final List<String> EARLY_ITEM_TYPES = Arrays.asList(
+        "Obsidian", "Iron Sword", "Diamond Sword", "Ender Pearl", "Potion", "Fireball");
+    public static final List<String> EARLY_ITEM_RULES = Arrays.asList("Time", "Beds", "Either", "Both");
+    public static final List<String> SUPPORTED_FONTS = Arrays.asList(
+        "Inter", "Quicksand", "Minecraft", "Sans", "Serif", "Monospace", "Custom");
+    public static final String FAKE_RANK_CUSTOM = "Custom";
+    public static final List<String> SUPPORTED_FAKE_RANKS = Arrays.asList(
+        "VIP", "VIP+", "MVP", "MVP+", "MVP++", "YOUTUBE", "STAFF", FAKE_RANK_CUSTOM);
+    private static final List<String> SUPPORTED_OVERLAY_COLUMNS = Arrays.asList(
+        "IGN", "Nick", "Stars", "FKDR", "KDR", "WLR", "WS", "Flags");
+    private static final List<String> DEFAULT_OVERLAY_COLUMNS = Arrays.asList(
+        "IGN", "Stars", "FKDR", "KDR", "WLR", "WS", "Flags");
+
+    public int version = CURRENT_VERSION;
+    public boolean setupDismissed;
+    public int clickGuiKey = Keyboard.KEY_I;
+    public final Overlay overlay = new Overlay();
+    public final ItemAlerts itemAlerts = new ItemAlerts();
+    public final SnipeAlert snipeAlert = new SnipeAlert();
+    public final ArmorAlerts armorAlerts = new ArmorAlerts();
+    public final ResourcePanel resourceCount = new ResourcePanel();
+    /** Kept under the old JSON key to preserve existing HUD placement when upgrading. */
+    public final BedTrackerPanel bedDistance = new BedTrackerPanel();
+    public final Teams teams = new Teams();
+    public final Watermark watermark = new Watermark();
+    public final WorldChanger worldChanger = new WorldChanger();
+    public final SessionPanel sessionStats = new SessionPanel();
+    public final Visuals visuals = new Visuals();
+    public final Appearance appearance = new Appearance();
+    public final Detection detection = new Detection();
+    public final Discord discord = new Discord();
+    public final Updates updates = new Updates();
+    public final Notifications notifications = new Notifications();
+    public final Alerts alerts = new Alerts();
+    public final Providers providers = new Providers();
+    public final Developer developer = new Developer();
+    public final AccountCheck accountCheck = new AccountCheck();
+    public final Fakers fakers = new Fakers();
+    public final Automation automation = new Automation();
+    public final ConnectionAlerts connectionAlerts = new ConnectionAlerts();
+    public final Utilities utilities = new Utilities();
+    public final MusicHud musicHud = new MusicHud();
+    public final Users users = new Users();
+    public final ClickGui clickGui = new ClickGui();
+    public Cosmetics cosmetics = new Cosmetics();
+
+    /** Local rendering preferences; these never change account cape ownership. */
+    public static final class Cosmetics {
+        public boolean enabled;
+        public boolean clothCapes;
+        public String capeSource = "Account";
+        public String minecraftCape = "2wxa6iqb";
+        public String remoteCloakUrl = "";
+        public String optifineStyle = "Standard";
+        public String optifineUsername = "";
+        public String banner = "pa";
+        public String bannerAlignment = "Scale";
+        public String colorTop = "882D2D";
+        public String colorBottom = "5C1C1C";
+        public String colorText = "E29F00";
+        public String colorShadow = "441616";
+        public String customFile = "cape.png";
+        public boolean wings;
+        public String wingColor = "B8A4E8";
+        public float wingScale = 1F;
+        public float wingSpeed = 1F;
+
+        public void normalize() {
+            if (!CapeCatalog.SOURCES.contains(capeSource)) { capeSource = "Account"; }
+            if (CapeCatalog.find(minecraftCape) == null) { minecraftCape = "2wxa6iqb"; }
+            remoteCloakUrl = remoteCloakUrl == null ? "" : remoteCloakUrl.trim();
+            if (!CapeCatalog.OPTIFINE_STYLES.contains(optifineStyle)) { optifineStyle = "Standard"; }
+            if (!CapeCatalog.ALIGNMENTS.contains(bannerAlignment)) { bannerAlignment = "Scale"; }
+            optifineUsername = optifineUsername == null ? "" : optifineUsername.trim();
+            banner = banner == null ? "" : banner.trim();
+            customFile = customFile == null ? "cape.png" : customFile.trim();
+            colorTop = normalizedColor(colorTop, "882D2D");
+            colorBottom = normalizedColor(colorBottom, "5C1C1C");
+            colorText = normalizedColor(colorText, "E29F00");
+            colorShadow = normalizedColor(colorShadow, "441616");
+            wingColor = normalizedColor(wingColor, "B8A4E8");
+            wingScale = finiteClamp(wingScale, .5F, 1.5F, 1F);
+            wingSpeed = finiteClamp(wingSpeed, 0F, 2F, 1F);
+        }
+
+        private static String normalizedColor(String value, String fallback) {
+            String color = value == null ? "" : value.trim().replaceFirst("^#", "");
+            return color.matches("[0-9a-fA-F]{6}") ? color.toUpperCase(java.util.Locale.ROOT) : fallback;
+        }
+    }
+
+    public static final class Overlay {
+        public boolean enabled = true;
+        public boolean includeSelf;
+        public String theme = OVERLAY_THEME_ATMOSPHERE;
+        public String playerDetection = OVERLAY_DETECTION_WHO;
+        public String sort = OVERLAY_SORT_NAME;
+        public float x = 0.5F;
+        public float y = 0.08F;
+        public float scale = .75F;
+        public int opacity = 185;
+        public List<String> columns = new ArrayList<String>(DEFAULT_OVERLAY_COLUMNS);
+    }
+
+    public static final class ItemAlerts {
+        public boolean enabled = true;
+        public boolean earlyFlags;
+        public List<String> earlyItems = new ArrayList<String>(Arrays.asList("Obsidian", "Diamond Sword", "Ender Pearl", "Potion"));
+        public int earlyMinimumCount = 1;
+        public String earlyRule = "Either";
+        public int earlySeconds = 120;
+        public int earlyBeds = 2;
+        public boolean obsidian = true;
+        public boolean swords = true;
+        public boolean pearls = true;
+        public boolean potions = true;
+        public boolean fireballs = true;
+        public boolean sharpness = true;
+    }
+
+    public static final class SessionPanel {
+        public boolean enabled = true;
+        public float x = .02F;
+        public float y = .38F;
+    }
+
+    public static final class ArmorAlerts {
+        public boolean enabled = true;
+        public boolean iron = true;
+        public boolean diamond = true;
+    }
+
+    public static final class ResourcePanel {
+        public boolean enabled = true;
+        public float scale = 1F;
+        public float x = .78F;
+        public float y = .38F;
+    }
+
+    /** Teammate handling: on by default so alerts skip teammates without any setup. */
+    public static final class Teams {
+        public boolean enabled = true;
+        public boolean fadeCloseTeammates = true;
+    }
+
+    public static final class BedTrackerPanel {
+        public boolean enabled;
+        public boolean hud = true;
+        public float x = .02F;
+        public float y = .66F;
+        public float scale = 1F;
+    }
+
+    public static final class WorldChanger {
+        public boolean enabled;
+        public String weather = "Server";
+        public String time = "Server";
+        public int customTime = 6000;
+    }
+
+    public static final class Watermark {
+        public boolean enabled;
+        public String style = WATERMARK_STYLE_MYAH;
+        public boolean moduleNotices = true;
+        public float scale = 1F;
+        /** Horizontal center anchor; y is the top edge. */
+        public float x = .5F;
+        public float y = .02F;
+    }
+
+    public static final class Visuals {
+        public boolean itemGlow;
+        public boolean glowSwords = true;
+        public String glowItems = "";
+        public String glowColor = "7779FF";
+        public float glowRadius = 8F;
+        public float glowIntensity = .8F;
+
+        public boolean selectsItem(String registryName, boolean sword) {
+            if (sword && glowSwords) return true;
+            if (registryName == null || glowItems == null) return false;
+            for (String entry : glowItems.split(",")) {
+                String name = entry.trim().toLowerCase(java.util.Locale.ROOT);
+                if (!name.contains(":")) name = "minecraft:" + name;
+                if (registryName.equals(name)) return true;
+            }
+            return false;
+        }
+
+        public int color() {
+            String value = glowColor == null ? "" : glowColor.trim().replaceFirst("^#", "");
+            return value.matches("[0-9a-fA-F]{6}") ? Integer.parseInt(value, 16) : 0x7779FF;
+        }
+    }
+
+    public static final class Notifications {
+        public boolean enabled;
+        public float x = 0.74F;
+        public float y = 0.08F;
+        public int durationMs = 4500;
+        public boolean sound = true;
+    }
+
+    public static final class Alerts {
+        public boolean enabled = true;
+    }
+
+    public static final class Appearance {
+        /** Applies a restrained rainbow treatment only to local myah chat copy. */
+        public boolean rainbowChat;
+        public String font = "Inter";
+        public String customFontFile = "";
+    }
+
+    /** Conservative, local-only observations. They never send reports or alter networking. */
+    public static final class Detection {
+        public boolean anticheat = true;
+        public boolean fastMine = true;
+        public boolean aimAssist = true;
+        public boolean autoClicker = true;
+        public boolean autoBlock = true;
+        public boolean legitScaffold = true;
+        public boolean noFall = true;
+        public boolean noSlow = true;
+        public boolean scaffold = true;
+        public boolean protocol = true;
+        public float flagIntervalSeconds = 5F;
+        public boolean hideChatAlerts;
+        public boolean pingSound = true;
+        public String ignoredPlayers = "";
+        public boolean ignoreBots;
+        public boolean botTabList = true;
+        public float botDelaySeconds = 1F;
+        public boolean illegalAngles = true;
+        public boolean autoArmor = true;
+        public boolean snapRotations = true;
+        public boolean aimMovement = true;
+        public boolean stasis = true;
+        public boolean memory = true;
+        public boolean hackerAlert = true;
+        public boolean preventCrash = true;
+    }
+
+    public static final class SnipeAlert {
+        public boolean enabled;
+        public boolean fkdr = true;
+        public boolean tags = true;
+        public boolean nick = true;
+        public boolean nameLayout = true;
+        public boolean nameHistory = true;
+        public boolean teamStats = true;
+        public double fkdrThreshold = 5D;
+    }
+
+    public static final class Discord {
+        /** The application is fixed by the client, so presence needs no configurable identifier. */
+        public boolean enabled = true;
+        public boolean showStatus = true;
+        public boolean showServer;
+        public boolean showUsername;
+    }
+
+    public static final class Updates {
+        public boolean enabled;
+        public String manifestUrl = "";
+        public String publicKeyPem = "";
+        /** Historical JSON name; enabled means automatically stage, never overwrite a loaded jar. */
+        public boolean autoInstall;
+    }
+
+    public static final class Providers {
+        public boolean hypixelEnabled = true;
+        public String statsApi = STATS_API_MYAH;
+        /** Sends the locally stored optional Aurora key with Aurora cache requests. */
+        public boolean auroraKeyEnabled = true;
+        /** Optional, unauthenticated rotation list used by Prism requests only. */
+        public boolean prismProxyRotation;
+        public String prismProxyFile = "";
+        public boolean urchinEnabled = false;
+        /** Uses the Myah relay unless the player opts into a locally stored Urchin key. */
+        public boolean urchinUseOwnKey;
+        public long statsTtlMs = 120000L;
+        public long flagsTtlMs = 300000L;
+    }
+
+    public static final class Developer {
+        public volatile boolean debug = Boolean.getBoolean("myah.debug");
+        public boolean debugHud;
+        public boolean showBounds;
+        public boolean showScissor;
+        public boolean showAnchors;
+        public boolean showMouse;
+        public boolean renderTimings;
+        public boolean mockProviders;
+        public String mockFailure = "SUCCESS";
+    }
+
+    public static final class AccountCheck {
+        public boolean proxyConfigured;
+        public boolean useBundledProxies;
+        public String proxyFile = "";
+        public boolean oauthProxyEnabled;
+        public String oauthProxyFile = "";
+    }
+
+    /** Local-only display replacements. They never alter the connected account or server traffic. */
+    public static final class Fakers {
+        public boolean rankFaker;
+        public String fakeRank = "MVP+";
+        public String customRank = "CUSTOM";
+        public boolean starFaker;
+        public int fakeStars = 100;
+        public boolean nickHide;
+        public String fakeName = "Hidden";
+
+        public String displayedRank() {
+            return FAKE_RANK_CUSTOM.equals(fakeRank) ? customRank : fakeRank;
+        }
+    }
+
+    public static final class Automation {
+        public boolean autoGg;
+        public boolean autoGl;
+        public boolean partyNotifier;
+        public boolean partyOnTrap = true;
+        public boolean partyOnBedTimer = true;
+        public boolean partyOnAnticheat = true;
+        public boolean autoPartyInvite;
+        public boolean autoPartyAccept;
+        public boolean partyUtils;
+    }
+
+    public static final class ConnectionAlerts {
+        public boolean enabled = true;
+    }
+
+    /** Small client-side BedWars utilities. */
+    public static final class Utilities {
+        public boolean heightLimit;
+        public boolean freelook = true;
+        public int freelookKey = Keyboard.KEY_LMENU;
+        public boolean hitReg;
+        public boolean fpsSpoofer;
+        public int spoofedFps = 240;
+        public boolean antiMisplace = true;
+        public boolean antiMultiPurchase = true;
+        public boolean autoCompass = true;
+        /** First-person item transform; scale 1 and zero offsets match vanilla. */
+        public boolean viewModel = true;
+        public float viewModelScale = 1F;
+        public float viewModelX;
+        public float viewModelY;
+        public float viewModelZ;
+        /** Local directional indicator for a visible player in the current world. */
+        public boolean freeCompass;
+        public String freeCompassTarget = "";
+    }
+
+    /** Optional desktop media-session HUD. It is off until explicitly enabled. */
+    public static final class MusicHud {
+        public boolean enabled;
+        public String theme = OVERLAY_THEME_ATMOSPHERE;
+        public float x = .74F;
+        public float y = .78F;
+        public float scale = 1F;
+        public int opacity = 220;
+    }
+
+    /** Optional myah presence keeps its token and local-only password in CredentialsStore. */
+    public static final class Users {
+        public boolean setupComplete;
+        public String mode = "";
+        public String username = "";
+        public String role = "";
+        public boolean viewOtherUsers;
+        /** IRC is opt-in and requires a signed-in myah user. */
+        public boolean ircEnabled;
+        public boolean showUsernames = true;
+        /** Runtime-only endpoint; the URL is deliberately never serialized into config.json. */
+        public transient String serviceUrl = USER_SERVICE_URL;
+        public String serviceMode = "online";
+        /** Random installation identifier used for privacy-preserving guest quotas. */
+        public String guestId = "";
+        public boolean shareCosmetics;
+    }
+
+    public static final class ClickGui {
+        public float centerX = -1F;
+        public float centerY = -1F;
+        public String theme = "Rocket";
+        /** Legacy (config version < 28): the layout now lives in {@link #theme}. Cleared on migrate. */
+        public String layout;
+        public boolean showArtwork = true;
+        public String selectedCategory = "Overview";
+        public List<String> expandedModules = new ArrayList<String>();
+    }
+
+    public void migrate() {
+        if (cosmetics == null) cosmetics = new Cosmetics();
+        cosmetics.normalize();
+        boolean enableMyahStats = version < 25;
+        boolean enableDiscordPresence = version < 26;
+        boolean adoptModernFont = version < 27;
+        boolean mergeClickGuiLayout = version < 28;
+        boolean applySignedInUserDefaults = version < CURRENT_VERSION;
+        if (applySignedInUserDefaults) {
+            version = CURRENT_VERSION;
+        }
+        // Negative values encode mouse buttons for the ClickGUI binding.
+        if (clickGuiKey < -16 || clickGuiKey > 255) {
+            clickGuiKey = Keyboard.KEY_I;
+        }
+        overlay.columns = normalizedColumns(overlay.columns);
+        overlay.theme = normalizedOverlayTheme(overlay.theme);
+        overlay.playerDetection = normalizedOverlayDetection(overlay.playerDetection);
+        overlay.sort = normalizedOverlaySort(overlay.sort);
+        overlay.x = finiteClamp(overlay.x, 0F, 1F, .5F);
+        overlay.y = finiteClamp(overlay.y, 0F, 1F, .08F);
+        overlay.scale = finiteClamp(overlay.scale, .7F, 1.5F, .75F);
+        overlay.opacity = clamp(overlay.opacity, 90, 240);
+        sessionStats.x = finiteClamp(sessionStats.x, 0F, 1F, .02F);
+        sessionStats.y = finiteClamp(sessionStats.y, 0F, 1F, .38F);
+        resourceCount.x = finiteClamp(resourceCount.x, 0F, 1F, .78F);
+        resourceCount.y = finiteClamp(resourceCount.y, 0F, 1F, .38F);
+        resourceCount.scale = finiteClamp(resourceCount.scale, .5F, 2F, 1F);
+        bedDistance.x = finiteClamp(bedDistance.x, 0F, 1F, .02F);
+        bedDistance.y = finiteClamp(bedDistance.y, 0F, 1F, .66F);
+        bedDistance.scale = finiteClamp(bedDistance.scale, .5F, 2F, 1F);
+        watermark.scale = finiteClamp(watermark.scale, .5F, 2F, 1F);
+        if (!SUPPORTED_WATERMARK_STYLES.contains(watermark.style)) watermark.style = WATERMARK_STYLE_MYAH;
+        watermark.x = finiteClamp(watermark.x, 0F, 1F, .5F);
+        watermark.y = finiteClamp(watermark.y, 0F, 1F, .02F);
+        if (!Arrays.asList("Server", "Clear", "Rain", "Thunder").contains(worldChanger.weather)) worldChanger.weather = "Server";
+        if (!Arrays.asList("Server", "Sunrise", "Day", "Sunset", "Night", "Custom").contains(worldChanger.time)) worldChanger.time = "Server";
+        worldChanger.customTime = Math.max(0, Math.min(23999, worldChanger.customTime));
+        visuals.glowRadius = finiteClamp(visuals.glowRadius, 1F, 20F, 8F);
+        visuals.glowIntensity = finiteClamp(visuals.glowIntensity, .1F, 2F, .8F);
+        visuals.glowItems = visuals.glowItems == null ? "" : visuals.glowItems.trim();
+        visuals.glowColor = String.format(java.util.Locale.ROOT, "%06X", visuals.color());
+        notifications.x = finiteClamp(notifications.x, 0F, 1F, .74F);
+        notifications.y = finiteClamp(notifications.y, 0F, 1F, .08F);
+        notifications.durationMs = clamp(notifications.durationMs, 1500, 10000);
+        providers.statsTtlMs = clamp(providers.statsTtlMs, 30000L, 600000L);
+        providers.flagsTtlMs = clamp(providers.flagsTtlMs, 60000L, 900000L);
+        if (adoptModernFont && "Quicksand".equals(appearance.font)) appearance.font = "Inter";
+        appearance.font = normalizedFont(appearance.font);
+        appearance.customFontFile = normalizedFontFile(appearance.customFontFile);
+        if (enableDiscordPresence) discord.enabled = true;
+        updates.manifestUrl = normalizedHttpsUrl(updates.manifestUrl);
+        updates.publicKeyPem = updates.publicKeyPem == null ? "" : updates.publicKeyPem.trim();
+        if (updates.manifestUrl.isEmpty() || updates.publicKeyPem.isEmpty()) updates.enabled = false;
+        providers.statsApi = enableMyahStats ? STATS_API_MYAH : normalizedStatsApi(providers.statsApi);
+        providers.prismProxyFile = providers.prismProxyFile == null ? "" : providers.prismProxyFile.trim();
+        accountCheck.proxyFile = accountCheck.proxyFile == null ? "" : accountCheck.proxyFile.trim();
+        accountCheck.oauthProxyFile = accountCheck.oauthProxyFile == null ? "" : accountCheck.oauthProxyFile.trim();
+        fakers.fakeRank = normalizedFakeRank(fakers.fakeRank);
+        fakers.customRank = normalizedCustomRank(fakers.customRank);
+        fakers.fakeStars = clamp(fakers.fakeStars, 1, 1000);
+        utilities.spoofedFps = clamp(utilities.spoofedFps, 1, 10000);
+        utilities.viewModelScale = finiteClamp(utilities.viewModelScale, .5F, 1.5F, 1F);
+        utilities.viewModelX = finiteClamp(utilities.viewModelX, -1F, 1F, 0F);
+        utilities.viewModelY = finiteClamp(utilities.viewModelY, -1F, 1F, 0F);
+        utilities.viewModelZ = finiteClamp(utilities.viewModelZ, -1F, 1F, 0F);
+        utilities.freeCompassTarget = utilities.freeCompassTarget == null ? ""
+            : utilities.freeCompassTarget.trim().replaceAll("[^A-Za-z0-9_]", "");
+        if (utilities.freeCompassTarget.length() > 16) {
+            utilities.freeCompassTarget = utilities.freeCompassTarget.substring(0, 16);
+        }
+        fakers.fakeName = normalizedFakeName(fakers.fakeName);
+        musicHud.x = finiteClamp(musicHud.x, 0F, 1F, .74F);
+        musicHud.y = finiteClamp(musicHud.y, 0F, 1F, .78F);
+        musicHud.scale = finiteClamp(musicHud.scale, .7F, 1.5F, 1F);
+        musicHud.opacity = clamp(musicHud.opacity, 90, 240);
+        musicHud.theme = normalizedOverlayTheme(musicHud.theme);
+        users.mode = USER_MODE_ACCOUNT.equalsIgnoreCase(users.mode) ? USER_MODE_ACCOUNT
+            : USER_MODE_GUEST.equalsIgnoreCase(users.mode) ? USER_MODE_GUEST : "";
+        users.username = users.username != null && users.username.matches("[A-Za-z0-9_]{3,16}") ? users.username : "";
+        users.role = USER_MODE_ACCOUNT.equals(users.mode) && "Admin".equals(users.role) ? "Admin"
+            : USER_MODE_ACCOUNT.equals(users.mode) ? "User" : "";
+        if (!USER_MODE_ACCOUNT.equals(users.mode)) users.ircEnabled = false;
+        users.serviceMode = "local".equalsIgnoreCase(users.serviceMode) ? "local" : "online";
+        users.serviceUrl = "local".equals(users.serviceMode) ? LOCAL_USER_SERVICE_URL : USER_SERVICE_URL;
+        String guestId = users.guestId == null ? "" : users.guestId.trim().toLowerCase(java.util.Locale.ROOT);
+        users.guestId = guestId.matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+            ? guestId : java.util.UUID.randomUUID().toString();
+        if (applySignedInUserDefaults && USER_MODE_ACCOUNT.equals(users.mode)) users.viewOtherUsers = true;
+        if (utilities.freelookKey < -16 || utilities.freelookKey > 255) {
+            utilities.freelookKey = Keyboard.KEY_LMENU;
+        }
+        clickGui.centerX = normalizedPosition(clickGui.centerX);
+        clickGui.centerY = normalizedPosition(clickGui.centerY);
+        if (mergeClickGuiLayout) clickGui.theme = "Classic".equalsIgnoreCase(clickGui.layout) ? "Classic" : "Rocket";
+        clickGui.layout = null;
+        clickGui.theme = normalizedClickGuiTheme(clickGui.theme);
+        itemAlerts.earlyMinimumCount = clamp(itemAlerts.earlyMinimumCount, 1, 64);
+        itemAlerts.earlySeconds = clamp(itemAlerts.earlySeconds, 1, 3600);
+        itemAlerts.earlyBeds = clamp(itemAlerts.earlyBeds, 1, 8);
+        if (!EARLY_ITEM_RULES.contains(itemAlerts.earlyRule)) itemAlerts.earlyRule = "Either";
+        if (itemAlerts.earlyItems == null) itemAlerts.earlyItems = new ArrayList<String>(EARLY_ITEM_TYPES);
+        LinkedHashSet<String> earlyItems = new LinkedHashSet<String>(itemAlerts.earlyItems);
+        earlyItems.retainAll(EARLY_ITEM_TYPES);
+        itemAlerts.earlyItems = new ArrayList<String>(earlyItems);
+        detection.flagIntervalSeconds = finiteClamp(detection.flagIntervalSeconds, 0F, 60F, 5F);
+        detection.botDelaySeconds = finiteClamp(detection.botDelaySeconds, 0F, 10F, 1F);
+        snipeAlert.fkdrThreshold = finiteClamp(snipeAlert.fkdrThreshold, 1D, 50D, 5D);
+        detection.ignoredPlayers = detection.ignoredPlayers == null ? "" : detection.ignoredPlayers;
+        clickGui.selectedCategory = clickGui.selectedCategory == null || clickGui.selectedCategory.trim().isEmpty()
+            ? "Overview" : clickGui.selectedCategory.trim();
+        LinkedHashSet<String> expanded = new LinkedHashSet<String>();
+        if (clickGui.expandedModules != null) {
+            for (String id : clickGui.expandedModules) {
+                if (id != null && !id.trim().isEmpty() && !"anticheat".equals(id.trim()) && !"anticheat-b2".equals(id.trim())) expanded.add(id.trim());
+            }
+        }
+        clickGui.expandedModules = new ArrayList<String>(expanded);
+    }
+
+    private static float normalizedPosition(float value) {
+        if (Float.isNaN(value) || value < 0F) return -1F;
+        return Math.min(1F, value);
+    }
+
+    private static float finiteClamp(float value, float minimum, float maximum, float fallback) {
+        return Float.isNaN(value) || Float.isInfinite(value) ? fallback : Math.max(minimum, Math.min(maximum, value));
+    }
+
+    private static double finiteClamp(double value, double minimum, double maximum, double fallback) {
+        return Double.isNaN(value) || Double.isInfinite(value) ? fallback : Math.max(minimum, Math.min(maximum, value));
+    }
+
+    private static int clamp(int value, int minimum, int maximum) {
+        return Math.max(minimum, Math.min(maximum, value));
+    }
+
+    private static long clamp(long value, long minimum, long maximum) {
+        return Math.max(minimum, Math.min(maximum, value));
+    }
+
+    private static List<String> normalizedColumns(List<String> columns) {
+        List<String> result = new ArrayList<String>();
+        if (columns != null) {
+            for (String candidate : columns) {
+                if (candidate == null) continue;
+                for (String supported : SUPPORTED_OVERLAY_COLUMNS) {
+                    if (supported.equalsIgnoreCase(candidate.trim()) && !result.contains(supported)) {
+                        result.add(supported);
+                        break;
+                    }
+                }
+            }
+        }
+        if (result.isEmpty()) result.addAll(DEFAULT_OVERLAY_COLUMNS);
+        return result;
+    }
+
+    private static String normalizedOverlayTheme(String theme) {
+        if (theme != null) {
+            if ("Classic".equalsIgnoreCase(theme.trim())) return OVERLAY_THEME_ATMOSPHERE;
+            if ("Raven bS".equalsIgnoreCase(theme.trim())) return OVERLAY_THEME_ATMOSPHERE;
+            for (String supported : SUPPORTED_OVERLAY_THEMES) {
+                if (supported.equalsIgnoreCase(theme.trim())) return supported;
+            }
+        }
+        return OVERLAY_THEME_ATMOSPHERE;
+    }
+
+    private static String normalizedOverlayDetection(String detection) {
+        if (detection != null) {
+            if ("Near".equalsIgnoreCase(detection.trim())) return OVERLAY_DETECTION_GEN_DISCOVERY;
+            for (String supported : SUPPORTED_OVERLAY_DETECTIONS) {
+                if (supported.equalsIgnoreCase(detection.trim())) return supported;
+            }
+        }
+        return OVERLAY_DETECTION_WHO;
+    }
+
+    private static String normalizedOverlaySort(String sort) {
+        if (sort != null) for (String supported : SUPPORTED_OVERLAY_SORTS) {
+            if (supported.equalsIgnoreCase(sort.trim())) return supported;
+        }
+        return OVERLAY_SORT_NAME;
+    }
+
+    private static String normalizedStatsApi(String api) {
+        if (api != null) {
+            for (String supported : SUPPORTED_STATS_APIS) {
+                if (supported.equalsIgnoreCase(api.trim())) return supported;
+            }
+        }
+        return STATS_API_MYAH;
+    }
+
+    private static String normalizedClickGuiTheme(String theme) {
+        if (theme != null) {
+            for (String supported : SUPPORTED_CLICK_GUI_THEMES) {
+                if (supported.equalsIgnoreCase(theme.trim())) return supported;
+            }
+        }
+        return "Rocket";
+    }
+
+    private static String normalizedFont(String font) {
+        if (font != null) for (String supported : SUPPORTED_FONTS) if (supported.equalsIgnoreCase(font.trim())) return supported;
+        return "Inter";
+    }
+
+    private static String normalizedFontFile(String value) {
+        String file = value == null ? "" : value.trim();
+        return file.isEmpty() || (file.indexOf('/') < 0 && file.indexOf('\\') < 0 && file.matches("[^:]{1,96}\\.(?i:ttf|otf)")) ? file : "";
+    }
+
+    private static String normalizedHttpsUrl(String value) {
+        try {
+            java.net.URI uri = new java.net.URI(value == null ? "" : value.trim());
+            return "https".equalsIgnoreCase(uri.getScheme()) && uri.getHost() != null && uri.getUserInfo() == null ? uri.toString() : "";
+        } catch (Exception ignored) { return ""; }
+    }
+
+    private static String normalizedFakeRank(String rank) {
+        if (rank != null) {
+            for (String supported : SUPPORTED_FAKE_RANKS) {
+                if (supported.equalsIgnoreCase(rank.trim())) return supported;
+            }
+        }
+        return "MVP+";
+    }
+
+    public static boolean validCustomRank(String rank) {
+        return rank != null && rank.matches("[A-Za-z0-9+_-]{1,16}");
+    }
+
+    private static String normalizedCustomRank(String rank) {
+        String value = rank == null ? "" : rank.trim();
+        return validCustomRank(value) ? value : "CUSTOM";
+    }
+
+    private static String normalizedFakeName(String name) {
+        String value = name == null ? "" : name.trim();
+        return value.matches("[A-Za-z0-9_]{1,16}") ? value : "Hidden";
+    }
+
+    public Map<String, Object> diagnostics() {
+        Map<String, Object> values = new LinkedHashMap<String, Object>();
+        values.put("version", version);
+        values.put("overlayColumns", overlay.columns.size());
+        values.put("debug", developer.debug);
+        return values;
+    }
+}

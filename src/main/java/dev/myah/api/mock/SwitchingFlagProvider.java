@@ -1,0 +1,5 @@
+package dev.myah.api.mock;
+
+import dev.myah.api.ProviderStatus;import dev.myah.api.flags.*;import dev.myah.config.MyahConfig;import java.util.UUID;import java.util.concurrent.CompletableFuture;
+public final class SwitchingFlagProvider implements PlayerFlagProvider {private final PlayerFlagProvider real;private final MockFlagProvider mock;private final MyahConfig config;public SwitchingFlagProvider(PlayerFlagProvider real,MockFlagProvider mock,MyahConfig config){this.real=real;this.mock=mock;this.config=config;}private PlayerFlagProvider active(){return config.developer.debug&&config.developer.mockProviders?mock:real;}@Override public String getId(){return active().getId();}@Override public CompletableFuture<PlayerFlagResult> lookup(UUID u,String n){return active().lookup(u,n);}@Override public ProviderStatus getStatus(){return active().getStatus();}@Override public boolean isEnabled(){return active().isEnabled();}@Override public void clearCache(){real.clearCache();mock.clearCache();}}
+

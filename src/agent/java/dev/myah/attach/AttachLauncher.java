@@ -1,0 +1,70 @@
+package dev.myah.attach;
+
+import java.io.File;
+import java.lang.reflect.InvocationTargetException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.jar.JarFile;
+
+/** Standard JDK attach entry point for supported Minecraft 1.8.9 clients. */
+public final class AttachLauncher {
+    private AttachLauncher() { }
+
+    public static void main(String[] arguments) throws Exception {
+        if (arguments.length != 2 || !arguments[0].matches("[1-9][0-9]*")) {
+            throw new IllegalArgumentException("Usage: java -jar <agent.jar> <Minecraft PID> <myah.jar>");
+        }
+        if (!loadInto(arguments[0], validateMod(arguments[1]))) {
+            throw new IllegalStateException("The client is still starting; retry after its main menu appears");
+        }
+        System.out.println("Myah runtime initialization completed. Open it with your configured GUI key (default I) or /myah gui.");
+    }
+
+    static boolean loadInto(String processId, Path mod) throws Exception {
+        File agent = new File(AttachLauncher.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+        Class<?> virtualMachine = Class.forName("com.sun.tools.attach.VirtualMachine");
+        Object target = virtualMachine.getMethod("attach", String.class).invoke(null, processId);
+        try {
+            java.lang.reflect.Method properties = virtualMachine.getMethod("getSystemProperties");
+            checkPreviousInitialization(readStatus(properties, target));
+            virtualMachine.getMethod("loadAgent", String.class, String.class)
+                .invoke(target, agent.getAbsolutePath(), mod.toString());
+            String status = readStatus(properties, target);
+            checkPreviousInitialization(status);
+            if ("restart-required".equals(status)) {
+                throw new IllegalArgumentException("Myah classes are already loaded and cannot be replaced. Save and restart Minecraft, then run this command again.");
+            }
+            return "ready".equals(status);
+        } catch (InvocationTargetException failure) {
+            throw new IllegalStateException("Myah could not initialize; check the client's [MYAH ATTACH] log entries.", failure.getCause());
+        } finally {
+            virtualMachine.getMethod("detach").invoke(target);
+        }
+    }
+
+    private static String readStatus(java.lang.reflect.Method getter, Object target) throws Exception {
+        java.util.Properties properties = (java.util.Properties) getter.invoke(target);
+        return properties.getProperty("myah.attach.status");
+    }
+
+    static void checkPreviousInitialization(String status) {
+        if ("failed".equals(status)) {
+            throw new IllegalArgumentException("Myah initialization already failed in this Minecraft process. Save and restart Minecraft before retrying. See [MYAH ATTACH] in the client log for the original error.");
+        }
+    }
+
+    static Path validateMod(String argument) throws Exception {
+        Path path = Paths.get(argument).toRealPath();
+        if (!Files.isRegularFile(path)) {
+            throw new IllegalArgumentException("The Myah jar must be a regular file");
+        }
+        try (JarFile jar = new JarFile(path.toFile())) {
+            if (jar.getJarEntry("dev/myah/core/RuntimeBootstrap.class") == null
+                || jar.getJarEntry("mcmod.info") == null) {
+                throw new IllegalArgumentException("Use a Myah release jar built with runtime loading support");
+            }
+        }
+        return path;
+    }
+}
