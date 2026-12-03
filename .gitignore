@@ -22,3 +22,23 @@
 # virtual machine crash logs, see http://www.java.com/en/download/help/error_hotspot.xml
 hs_err_pid*
 replay_pid*
+
+# Project-local folders and files not tracked in git
+modlynx/
+ModLynx*/
+.gradle-home/
+.agents/
+myah-stats/
+myah-urchin/
+examples/
+gradle/
+build/
+.gradle/
+to fix/
+toadd/
+server/
+scripts/
+docs/
+proxies.json
+logs/
+run/
