@@ -172,7 +172,7 @@ public final class MyahCore {
         playerChecks = new dev.myah.alert.PlayerCheckService(config.get(), anticheat);
         observerChecks = new dev.myah.alert.PortedAntiCheatService(config.get(), anticheat,
             name -> MyahCore.get().partyAutomation().isFriend(name));
-        preventCrash = new PreventCrashService(config.get(), fastMine, worldChanger, aim, playerChecks, observerChecks);
+        preventCrash = new PreventCrashService(config.get(), fastMine, worldChanger, aim, playerChecks, observerChecks, connectionAlerts::onPacket);
         players = new PlayerTracker(new SwitchingStatsProvider(hypixel, mockStats, config.get()), Arrays.<PlayerFlagProvider>asList(new SwitchingFlagProvider(urchin, mockFlags, config.get())), flags, usernameResolver, hackerAlerts, hypixel);
         partyStats = new PartyStatsService(hypixel, usernameResolver, config.get(), executor);
         traps = new TrapAlertService(config.get(), automation);

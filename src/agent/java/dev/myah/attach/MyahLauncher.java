@@ -1,17 +1,24 @@
 package dev.myah.attach;
 
 import java.io.File;
+import java.io.IOException;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Properties;
 
-/** Unattended CLI for supported already-running clients. No game or launcher processes are started. */
+/**
+ * Unattended CLI for supported already-running clients, plus Lunar Client install support.
+ * No game or launcher processes are started.
+ */
 public final class MyahLauncher {
+    static final String LUNAR_FORGE_FOLDER = "forge-1.8.9";
+
     private MyahLauncher() { }
 
     public static void main(String[] arguments) {
@@ -31,12 +38,40 @@ public final class MyahLauncher {
     private static void run(Options options) throws Exception {
         if (options.help) {
             System.out.println("Myah Launcher - load Myah into an already-running Minecraft 1.8.9 client");
-            System.out.println("  --client auto|forge|oneclient  Target loader (default: auto)");
+            System.out.println("  --client auto|forge|oneclient|lunar  Target loader (default: auto)");
+            System.out.println("                         lunar installs Myah into Lunar Client's Forge 1.8.9 mods folder");
             System.out.println("  --instance <id>        Select a Prism instance by folder ID");
             System.out.println("  --pid <id>             Select an exact compatible process");
             System.out.println("  --mod <myah.jar>       Release jar (default: the one beside this launcher)");
             System.out.println("  --wait <seconds>       Wait for a matching client to finish starting (default: 0)");
+            System.out.println("  --lunar-dir <path>     Lunar Client data folder (default: %USERPROFILE%\\.lunarclient)");
             System.out.println("  --list                 List compatible running clients without loading Myah");
+            System.out.println("  --probe                With --client lunar: inspect runtime capabilities without initializing Myah");
+            System.out.println("  --runtime              With --client lunar: native runtime loading using the bundled compatibility build");
+            System.out.println("  --open-gui             With --client lunar: open Myah in an already-injected client");
+            return;
+        }
+        Path launcherDirectory = new File(MyahLauncher.class.getProtectionDomain().getCodeSource().getLocation().toURI()).toPath().getParent();
+        if ("lunar".equals(options.client) && (options.runtime || options.openGui
+            || options.probe && NativeLunarLauncher.available(launcherDirectory))) {
+            NativeLunarLauncher.run(options, launcherDirectory);
+            return;
+        }
+        if (options.probe) {
+            if (options.pid != null) {
+                // Attach-disabled JVMs are omitted from VirtualMachine.list(), even with an exact PID.
+                System.out.println(AttachLauncher.probeLunar(options.pid));
+                return;
+            }
+            List<Target> targets = new ArrayList<Target>();
+            for (String id : runningLunarProcesses()) targets.add(new Target(id, "lunar", "lunar"));
+            Target target = select(targets, options);
+            if (target == null) throw new IllegalArgumentException("No matching Lunar process. Start Lunar 1.8.9 and leave it at the main menu.");
+            System.out.println(AttachLauncher.probeLunar(target.id));
+            return;
+        }
+        if ("lunar".equals(options.client) && !options.list && !options.runtime) {
+            installLunar(options);
             return;
         }
         Path mod = options.list ? null : AttachLauncher.validateMod(options.mod == null
@@ -73,7 +108,109 @@ public final class MyahLauncher {
             throw new IllegalArgumentException("Found " + waitingTarget.label() + " PID " + waitingTarget.id
                 + ", but Minecraft is still initializing. Retry with --wait 60.");
         }
+        if (!runningLunarProcesses().isEmpty()) {
+            throw new IllegalArgumentException("Lunar Client is running. Use --client lunar --runtime for experimental Forge runtime loading, "
+                + "or --client lunar to install for the next start.");
+        }
         throw new IllegalArgumentException("No matching Minecraft 1.8.9 process. Use --list, --instance or --wait.");
+    }
+
+    /** Lunar's own Forge loader only picks up mods at startup, so Myah is installed for the next launch. */
+    private static void installLunar(Options options) throws Exception {
+        Path mod = AttachLauncher.validateMod(options.mod == null ? bundledMod().toString() : options.mod);
+        Path root = options.lunarDir != null ? Paths.get(options.lunarDir)
+            : Paths.get(System.getProperty("user.home"), ".lunarclient");
+        List<Path> installed = installIntoLunar(root, mod);
+        for (Path target : installed) System.out.println("Installed Myah into " + target);
+        if (runningLunarProcesses().isEmpty()) {
+            System.out.println("Start Lunar Client 1.8.9 with the Forge loader to use Myah.");
+        } else {
+            System.out.println("Lunar Client is running: restart it (1.8.9, Forge loader) to load this Myah build.");
+        }
+    }
+
+    /**
+     * Copies the Myah jar into every Lunar profile that has a Forge 1.8.9 mods folder (or the default
+     * 1.8 profile when none exist yet) and removes older Myah builds there. Other mods are never touched.
+     */
+    static List<Path> installIntoLunar(Path lunarRoot, Path mod) throws IOException {
+        Path profiles = lunarRoot.resolve("profiles");
+        if (!Files.isDirectory(profiles)) {
+            throw new IllegalArgumentException("Lunar Client was not found at " + lunarRoot + ". Launch Lunar 1.8.9 once, or pass --lunar-dir.");
+        }
+        List<Path> folders = new ArrayList<Path>();
+        try (DirectoryStream<Path> entries = Files.newDirectoryStream(profiles)) {
+            for (Path profile : entries) {
+                Path folder = profile.resolve("mods").resolve(LUNAR_FORGE_FOLDER);
+                if (Files.isDirectory(folder)) folders.add(folder);
+            }
+        }
+        if (folders.isEmpty()) {
+            Path defaultProfile = profiles.resolve("1.8");
+            if (!Files.isDirectory(defaultProfile)) {
+                throw new IllegalArgumentException("No Lunar 1.8.9 profile found. Launch Lunar 1.8.9 with the Forge loader once, then retry.");
+            }
+            folders.add(Files.createDirectories(defaultProfile.resolve("mods").resolve(LUNAR_FORGE_FOLDER)));
+        }
+        java.util.Collections.sort(folders);
+        String name = mod.getFileName().toString();
+        List<Path> installed = new ArrayList<Path>();
+        for (Path folder : folders) {
+            Path target = folder.resolve(name);
+            if (!(Files.isRegularFile(target) && sameContent(mod, target))) {
+                Path temporary = Files.createTempFile(folder, "myah-", ".tmp");
+                try {
+                    Files.copy(mod, temporary, StandardCopyOption.REPLACE_EXISTING);
+                    Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING);
+                } finally {
+                    Files.deleteIfExists(temporary);
+                }
+            }
+            try (DirectoryStream<Path> old = Files.newDirectoryStream(folder, "myah-1.8.9-*.jar")) {
+                for (Path jar : old) {
+                    if (jar.getFileName().toString().equals(name)) continue;
+                    try {
+                        Files.delete(jar);
+                    } catch (IOException locked) {
+                        throw new IllegalArgumentException("Could not remove the old " + jar.getFileName()
+                            + ". Close Lunar Client, then run this again.");
+                    }
+                }
+            }
+            installed.add(target);
+        }
+        return installed;
+    }
+
+    private static boolean sameContent(Path first, Path second) throws IOException {
+        return Files.size(first) == Files.size(second)
+            && java.util.Arrays.equals(Files.readAllBytes(first), Files.readAllBytes(second));
+    }
+
+    /** Lunar is identified by its JVM main class; probing is an explicit separate action. */
+    private static List<String> runningLunarProcesses() {
+        List<String> ids = new ArrayList<String>();
+        try {
+            Class<?> virtualMachine = Class.forName("com.sun.tools.attach.VirtualMachine");
+            Class<?> descriptorType = Class.forName("com.sun.tools.attach.VirtualMachineDescriptor");
+            for (Object descriptor : (List<?>) virtualMachine.getMethod("list").invoke(null)) {
+                if (lunarEntryPoint((String) descriptorType.getMethod("displayName").invoke(descriptor))) {
+                    ids.add((String) descriptorType.getMethod("id").invoke(descriptor));
+                }
+            }
+        } catch (Exception unavailable) {
+            // Detection is only used for hints.
+        }
+        try {
+            for (String id : NativeLunarLauncher.discoverWindowsProcesses()) if (!ids.contains(id)) ids.add(id);
+        } catch (Exception unavailable) {
+            // Discovery may be unavailable on restricted Windows installations; --pid remains exact.
+        }
+        return ids;
+    }
+
+    static boolean lunarEntryPoint(String name) {
+        return name != null && name.toLowerCase(Locale.ROOT).contains("com.moonsworth.lunar");
     }
 
     private static List<Target> discover() throws Exception {
@@ -90,13 +227,22 @@ public final class MyahLauncher {
                 vm = virtualMachine.getMethod("attach", String.class).invoke(null, id);
                 Properties properties = (Properties) virtualMachine.getMethod("getSystemProperties").invoke(vm);
                 Path directory = Paths.get(properties.getProperty("user.dir", ""));
-                String client = detectClient(properties, hasForgeCompat(directory));
+                String client = lunarEntryPoint(displayName) ? "lunar" : detectClient(properties, hasForgeCompat(directory));
                 if (client != null) targets.add(new Target(id, instanceId(directory), client));
             } catch (Exception unavailable) {
                 // A process can exit or disallow attach while it is being discovered.
             } finally {
                 if (vm != null) virtualMachine.getMethod("detach").invoke(vm);
             }
+        }
+        try {
+            for (String id : NativeLunarLauncher.discoverWindowsProcesses()) {
+                boolean known = false;
+                for (Target target : targets) if (id.equals(target.id)) { known = true; break; }
+                if (!known) targets.add(new Target(id, "lunar", "lunar"));
+            }
+        } catch (Exception unavailable) {
+            // Java Attach discovery remains available when Windows process queries are restricted.
         }
         return targets;
     }
@@ -105,7 +251,7 @@ public final class MyahLauncher {
         String value = name.toLowerCase(Locale.ROOT);
         return value.contains("prismlauncher.entrypoint") || value.contains("multimc.entrypoint")
             || value.contains("knotclient") || value.contains("net.minecraft.client.main.main")
-            || value.contains("net.minecraft.launchwrapper.launch");
+            || value.contains("net.minecraft.launchwrapper.launch") || lunarEntryPoint(name);
     }
 
     static String detectClient(Properties properties, boolean forgeCompat) {
@@ -150,7 +296,7 @@ public final class MyahLauncher {
     }
 
     private static boolean matches(Target target, Options options) {
-        return ("auto".equals(options.client) || options.client.equals(target.client))
+        return ("auto".equals(options.client) && (!"lunar".equals(target.client) || options.list) || options.client.equals(target.client))
             && (options.pid == null || options.pid.equals(target.id))
             && (options.instance == null || options.instance.equalsIgnoreCase(target.instance));
     }
@@ -176,14 +322,14 @@ public final class MyahLauncher {
         final String client;
         Target(String id, String instance) { this(id, instance, "oneclient"); }
         Target(String id, String instance, String client) { this.id = id; this.instance = instance; this.client = client; }
-        String label() { return "forge".equals(client) ? "Forge 1.8.9" : "OneClient / Forge Compat"; }
+        String label() { return "lunar".equals(client) ? "Lunar Client" : "forge".equals(client) ? "Forge 1.8.9" : "OneClient / Forge Compat"; }
     }
 
     static final class Options {
-        String pid, instance, mod;
+        String pid, instance, mod, lunarDir;
         String client = "auto";
         int waitSeconds;
-        boolean help, list;
+        boolean help, list, probe, runtime, openGui;
 
         static Options parse(String[] arguments) {
             Options options = new Options();
@@ -193,7 +339,10 @@ public final class MyahLauncher {
                 if (!seen.add(key)) throw new IllegalArgumentException("Duplicate option: " + key);
                 if ("--help".equals(key)) { options.help = true; continue; }
                 if ("--list".equals(key)) { options.list = true; continue; }
-                if (!java.util.Arrays.asList("--client", "--pid", "--instance", "--mod", "--wait").contains(key)) {
+                if ("--probe".equals(key)) { options.probe = true; continue; }
+                if ("--runtime".equals(key)) { options.runtime = true; continue; }
+                if ("--open-gui".equals(key)) { options.openGui = true; continue; }
+                if (!java.util.Arrays.asList("--client", "--pid", "--instance", "--mod", "--wait", "--lunar-dir").contains(key)) {
                     throw new IllegalArgumentException("Unknown option: " + key + ". Use --help.");
                 }
                 if (++index >= arguments.length || arguments[index].startsWith("--")) {
@@ -202,8 +351,8 @@ public final class MyahLauncher {
                 String value = arguments[index];
                 if ("--client".equals(key)) {
                     options.client = value.toLowerCase(Locale.ROOT);
-                    if (!java.util.Arrays.asList("auto", "forge", "oneclient").contains(options.client)) {
-                        throw new IllegalArgumentException("Supported client selectors: auto, forge, oneclient (Minecraft 1.8.9).");
+                    if (!java.util.Arrays.asList("auto", "forge", "oneclient", "lunar").contains(options.client)) {
+                        throw new IllegalArgumentException("Supported client selectors: auto, forge, oneclient, lunar (Minecraft 1.8.9).");
                     }
                 }
                 if ("--pid".equals(key)) {
@@ -212,6 +361,7 @@ public final class MyahLauncher {
                 }
                 if ("--instance".equals(key)) options.instance = value;
                 if ("--mod".equals(key)) options.mod = value;
+                if ("--lunar-dir".equals(key)) options.lunarDir = value;
                 if ("--wait".equals(key)) {
                     try { options.waitSeconds = Integer.parseInt(value); }
                     catch (NumberFormatException invalid) { throw new IllegalArgumentException("--wait must be 0-600 seconds"); }
@@ -219,6 +369,16 @@ public final class MyahLauncher {
                         throw new IllegalArgumentException("--wait must be 0-600 seconds");
                     }
                 }
+            }
+            if (options.probe && (!"lunar".equals(options.client) || options.runtime || options.openGui || options.list || options.mod != null
+                || options.lunarDir != null || options.instance != null || seen.contains("--wait"))) {
+                throw new IllegalArgumentException("Use --probe with --client lunar and optional --pid only.");
+            }
+            if ((options.runtime || options.openGui) && (!"lunar".equals(options.client) || options.list || options.lunarDir != null || options.instance != null)) {
+                throw new IllegalArgumentException("Use native Lunar actions with --client lunar; select a process with --pid rather than --instance.");
+            }
+            if (options.openGui && !options.runtime && options.mod != null) {
+                throw new IllegalArgumentException("--mod requires --runtime when opening the Lunar GUI.");
             }
             return options;
         }

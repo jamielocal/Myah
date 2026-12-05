@@ -25,7 +25,7 @@ dependencies {
     testCompile 'junit:junit:4.13.2'
 }
 
-version = '261202-main (beta)'
+version = '261204-main (beta)'
 group = 'dev.myah'
 archivesBaseName = 'myah-1.8.9'
 
@@ -38,6 +38,15 @@ minecraft {
 sourceCompatibility = targetCompatibility = '1.8'
 sourceSets {
     agent { java.srcDir 'src/agent/java' }
+    lunar {
+        java.srcDir 'src/lunar/java'
+        compileClasspath = sourceSets.main.compileClasspath
+    }
+    lunarTest {
+        java.srcDir 'src/lunarTest/java'
+        compileClasspath = sourceSets.lunar.output + sourceSets.main.compileClasspath + configurations.testCompile
+        runtimeClasspath = output + compileClasspath + configurations.testRuntime
+    }
     test { compileClasspath += sourceSets.agent.output; runtimeClasspath += sourceSets.agent.output }
 }
 compileTestJava.dependsOn agentClasses
@@ -47,7 +56,7 @@ task runtimeAgentJar(type: Jar) {
     from sourceSets.agent.output
     baseName = 'myah-runtime-agent'
     manifest {
-        attributes 'Agent-Class': 'dev.myah.attach.RuntimeAgent',
+        attributes 'Agent-Class': 'dev.myah.attach.LunarAgentEntry',
             'Can-Retransform-Classes': 'true',
             'Main-Class': 'dev.myah.attach.AttachLauncher'
     }
@@ -64,6 +73,22 @@ task launcherJar(type: Jar) {
     }
 }
 build.dependsOn launcherJar
+task lunarRuntimeJar(type: Jar) {
+    dependsOn classes, lunarClasses
+    baseName = 'myah-lunar-1.8.9'
+    from(sourceSets.main.output) {
+        exclude 'dev/myah/MyahMod.class', 'dev/myah/core/RuntimeBootstrap*', 'dev/myah/core/ForgeRuntimeEventRegistration*'
+    }
+    from sourceSets.lunar.output
+    manifest { attributes 'Myah-Runtime': 'lunar-mcp' }
+}
+build.dependsOn lunarRuntimeJar
+task lunarTest(type: Test) {
+    dependsOn lunarClasses, lunarTestClasses
+    testClassesDirs = sourceSets.lunarTest.output.classesDirs
+    classpath = sourceSets.lunarTest.runtimeClasspath
+}
+check.dependsOn lunarTest
 if (project.hasProperty('myahOutputDir')) {
     tasks.withType(Jar) { destinationDir = file(project.property('myahOutputDir')) }
 }

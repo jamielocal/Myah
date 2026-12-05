@@ -22,6 +22,7 @@ public final class PreventCrashService {
     private final dev.myah.alert.AimCheck aim;
     private final dev.myah.alert.PlayerCheckService playerChecks;
     private final dev.myah.alert.PortedAntiCheatService observerChecks;
+    private final Runnable packetActivity;
     private volatile Channel channel;
     public PreventCrashService(MyahConfig config) { this(config, null); }
     public PreventCrashService(MyahConfig config, dev.myah.alert.FastMineCheck fastMine) { this(config, fastMine, null); }
@@ -40,12 +41,19 @@ public final class PreventCrashService {
     public PreventCrashService(MyahConfig config, dev.myah.alert.FastMineCheck fastMine,
                                WorldChangerService worldChanger, dev.myah.alert.AimCheck aim,
                                dev.myah.alert.PlayerCheckService playerChecks, dev.myah.alert.PortedAntiCheatService observerChecks) {
+        this(config, fastMine, worldChanger, aim, playerChecks, observerChecks, () -> { });
+    }
+    public PreventCrashService(MyahConfig config, dev.myah.alert.FastMineCheck fastMine,
+                               WorldChangerService worldChanger, dev.myah.alert.AimCheck aim,
+                               dev.myah.alert.PlayerCheckService playerChecks, dev.myah.alert.PortedAntiCheatService observerChecks,
+                               Runnable packetActivity) {
         this.config = config;
         this.fastMine = fastMine;
         this.worldChanger = worldChanger;
         this.aim = aim;
         this.playerChecks = playerChecks;
         this.observerChecks = observerChecks;
+        this.packetActivity = java.util.Objects.requireNonNull(packetActivity, "packetActivity");
     }
 
     public void attach(NetworkManager manager) {
@@ -55,7 +63,7 @@ public final class PreventCrashService {
             if (value == null) return;
             channel = value;
             value.eventLoop().execute(new Runnable() { @Override public void run() {
-                if (value.pipeline().get(HANDLER) == null) value.pipeline().addBefore("packet_handler", HANDLER, new Guard());
+                if (value.pipeline().get(HANDLER) == null) value.pipeline().addBefore("packet_handler", HANDLER, inboundHandler());
             }});
         } catch (Throwable failure) { MyahLog.warn("PreventCrash could not attach", failure); }
     }
@@ -77,6 +85,7 @@ public final class PreventCrashService {
         private boolean playerObserverFailed;
         private boolean observerFailed;
         @Override public void channelRead(ChannelHandlerContext context, Object message) throws Exception {
+            packetActivity.run();
             if (config.detection.preventCrash && rejected(message)) return;
             if (worldChanger != null) worldChanger.onPacket(message);
             if (observerChecks != null && !observerFailed) {
@@ -119,4 +128,6 @@ public final class PreventCrashService {
             return packet instanceof S2BPacketChangeGameState && ((S2BPacketChangeGameState) packet).getGameState() == 5;
         }
     }
+
+    ChannelInboundHandlerAdapter inboundHandler() { return new Guard(); }
 }

@@ -30,4 +30,35 @@ public final class ForgeLoadingTest {
     @Test(expected = IllegalArgumentException.class) public void rejectsAnOrdinaryJavaClassLoader() throws Exception {
         RuntimeAgent.addForgeJar(getClass().getClassLoader(), java.nio.file.Paths.get("unused.jar"));
     }
+
+    @Test public void makesJarResourcesAvailableThroughAnIchorStyleLoader() throws Exception {
+        Path jar = Files.createTempFile("myah-ichor-loader", ".jar");
+        try (com.moonsworth.lunar.ichor.TestClassLoader loader = new com.moonsworth.lunar.ichor.TestClassLoader()) {
+            try (JarOutputStream output = new JarOutputStream(Files.newOutputStream(jar))) {
+                output.putNextEntry(new JarEntry("myah-lunar-probe.txt"));
+                output.write(42);
+                output.closeEntry();
+            }
+            assertNull(loader.getResource("myah-lunar-probe.txt"));
+            RuntimeAgent.addForgeJar(loader, jar);
+            try (java.io.InputStream resource = loader.getResourceAsStream("myah-lunar-probe.txt")) {
+                assertNotNull(resource);
+                assertEquals(42, resource.read());
+            }
+        } finally {
+            Files.deleteIfExists(jar);
+        }
+    }
+
+    @Test(expected = IllegalArgumentException.class) public void rejectsAnUnrelatedPublicUrlLoader() throws Exception {
+        try (LunarRuntimeProbeTest.PublicLoader loader = new LunarRuntimeProbeTest.PublicLoader()) {
+            RuntimeAgent.addForgeJar(loader, java.nio.file.Paths.get("unused.jar"));
+        }
+    }
+
+    @Test public void acceptsTheGenesisLoaderThroughItsIchorInterface() throws Exception {
+        try (com.moonsworth.lunar.genesis.TestClassLoader loader = new com.moonsworth.lunar.genesis.TestClassLoader()) {
+            assertTrue(RuntimeAgent.isIchorLoader(loader));
+        }
+    }
 }

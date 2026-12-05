@@ -367,4 +367,11 @@ public final class MyahConfigTest {
         assertEquals(10000, config.notifications.durationMs);
         assertEquals(30000L, config.providers.statsTtlMs);
     }
+
+    @Test
+    public void normalizesMediaDisplayModes() {
+        assertEquals(MyahConfig.OVERLAY_THEME_SMOOTH, MyahConfig.normalizedMediaMode(" smooth "));
+        assertEquals(MyahConfig.OVERLAY_THEME_ATMOSPHERE, MyahConfig.normalizedMediaMode("Tenacity"));
+        assertEquals(MyahConfig.OVERLAY_THEME_ATMOSPHERE, MyahConfig.normalizedMediaMode(null));
+    }
 }

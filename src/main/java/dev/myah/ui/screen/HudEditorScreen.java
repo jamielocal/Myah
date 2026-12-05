@@ -15,7 +15,8 @@ import org.lwjgl.input.Mouse;
 /** One drag editor for the overlay, session panel, and resource panel. Disabled HUDs can be positioned too. */
 public final class HudEditorScreen extends MyahScreen {
     public enum Target {
-        OVERLAY("Stats Overlay"), SESSION("Session Stats"), RESOURCES("Resource Count"), BED_TRACKER("Bed Tracker");
+        OVERLAY("Stats Overlay"), SESSION("Session Stats"), RESOURCES("Resource Count"), BED_TRACKER("Bed Tracker"),
+        MEDIA("Media Display");
         final String label;
         Target(String label) { this.label = label; }
     }
@@ -26,6 +27,8 @@ public final class HudEditorScreen extends MyahScreen {
     private final ResourceCountRenderer resources = new ResourceCountRenderer(config, fonts);
     private final SessionStatsRenderer session = new SessionStatsRenderer(config, core.sessionStats(), fonts);
     private final dev.myah.render.hud.BedTrackerRenderer bedTracker = new dev.myah.render.hud.BedTrackerRenderer(config, core.bedTracker(), fonts);
+    private final dev.myah.render.hud.MediaDisplayRenderer media =
+        new dev.myah.render.hud.MediaDisplayRenderer(config, core.music(), fonts);
     private final GuiScreen parent;
     private Target selected;
     private boolean dragging;
@@ -57,6 +60,7 @@ public final class HudEditorScreen extends MyahScreen {
         HudBounds bounds = bounds(target);
         if (target == Target.RESOURCES) resources.renderPreview(bounds.x, bounds.y);
         else if (target == Target.BED_TRACKER) bedTracker.renderPreview(bounds.x, bounds.y);
+        else if (target == Target.MEDIA) media.renderPreview(bounds.x, bounds.y);
         else if (target == Target.SESSION) session.renderPreview(bounds.x, bounds.y);
         else drawOverlay(bounds);
         if (target == selected) {
@@ -86,6 +90,7 @@ public final class HudEditorScreen extends MyahScreen {
 
     private HudBounds bounds(Target target) {
         if (target == Target.BED_TRACKER) return dev.myah.render.hud.BedTrackerRenderer.bounds(config, width, height);
+        if (target == Target.MEDIA) return dev.myah.render.hud.MediaDisplayRenderer.bounds(config, width, height);
         if (target == Target.RESOURCES) return ResourceCountRenderer.bounds(config, width, height);
         if (target == Target.SESSION) return SessionStatsRenderer.bounds(config, width, height);
         boolean atmosphere = MyahConfig.OVERLAY_THEME_ATMOSPHERE.equals(config.overlay.theme);
@@ -97,6 +102,7 @@ public final class HudEditorScreen extends MyahScreen {
 
     private void position(Target target, float x, float y) {
         if (target == Target.BED_TRACKER) { config.bedDistance.x = x; config.bedDistance.y = y; }
+        else if (target == Target.MEDIA) { config.musicHud.x = x; config.musicHud.y = y; }
         else if (target == Target.RESOURCES) { config.resourceCount.x = x; config.resourceCount.y = y; }
         else if (target == Target.SESSION) { config.sessionStats.x = x; config.sessionStats.y = y; }
         else { config.overlay.x = x; config.overlay.y = y; }
@@ -114,8 +120,8 @@ public final class HudEditorScreen extends MyahScreen {
             String text = target.label;
             fonts.regular(9F).draw(text, x + (chipWidth() - fonts.regular(9F).width(text)) / 2F, height - 38F, 0xFFF0F0FF);
         }
-        String hint = selected == Target.RESOURCES || selected == Target.BED_TRACKER
-            ? "Drag to move / Scroll: " + Math.round((selected == Target.RESOURCES ? config.resourceCount.scale : config.bedDistance.scale) * 100F) + "% / Esc: done"
+        String hint = scalable(selected)
+            ? "Drag to move / Scroll: " + Math.round(scale(selected) * 100F) + "% / Esc: done"
             : "Drag any panel to move / Esc: done";
         fonts.regular(8F).draw(hint, (width - fonts.regular(8F).width(hint)) / 2F, height - 18F, 0xFFC4C5D4);
     }
@@ -142,10 +148,12 @@ public final class HudEditorScreen extends MyahScreen {
     @Override public void handleMouseInput() throws java.io.IOException {
         super.handleMouseInput();
         int wheel = Mouse.getEventDWheel();
-        if (wheel != 0 && (selected == Target.RESOURCES || selected == Target.BED_TRACKER) && !dragging) {
-            float current = selected == Target.RESOURCES ? config.resourceCount.scale : config.bedDistance.scale;
-            float scale = Math.max(.5F, Math.min(2F, Math.round((current + (wheel > 0 ? .05F : -.05F)) * 100F) / 100F));
+        if (wheel != 0 && scalable(selected) && !dragging) {
+            float current = scale(selected);
+            float min = selected == Target.MEDIA ? .7F : .5F, max = selected == Target.MEDIA ? 1.5F : 2F;
+            float scale = Math.max(min, Math.min(max, Math.round((current + (wheel > 0 ? .05F : -.05F)) * 100F) / 100F));
             if (selected == Target.RESOURCES) config.resourceCount.scale = scale;
+            else if (selected == Target.MEDIA) config.musicHud.scale = scale;
             else config.bedDistance.scale = scale;
             core.config().saveSoon();
         }
@@ -159,6 +167,15 @@ public final class HudEditorScreen extends MyahScreen {
         if (keyCode == Keyboard.KEY_ESCAPE) mc.displayGuiScreen(parent);
     }
 
-    @Override public void onGuiClosed() { core.config().saveSoon(); }
+    private static boolean scalable(Target target) {
+        return target == Target.RESOURCES || target == Target.BED_TRACKER || target == Target.MEDIA;
+    }
+
+    private float scale(Target target) {
+        return target == Target.RESOURCES ? config.resourceCount.scale
+            : target == Target.MEDIA ? config.musicHud.scale : config.bedDistance.scale;
+    }
+
+    @Override public void onGuiClosed() { media.release(); core.config().saveSoon(); }
     @Override public boolean doesGuiPauseGame() { return false; }
 }

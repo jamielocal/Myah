@@ -157,6 +157,8 @@ public final class ClickGuiCatalog {
             value -> { config.snipeAlert.nameHistory = value; save(); }));
         snipeAlert.add(new BooleanSettingComponent(fonts, "4s team stats", () -> config.snipeAlert.teamStats,
             value -> { config.snipeAlert.teamStats = value; save(); }));
+        snipeAlert.add(new BooleanSettingComponent(fonts, "Gear timing", () -> config.snipeAlert.gearTiming,
+            value -> { config.snipeAlert.gearTiming = value; save(); }));
         modules.add(snipeAlert);
 
         ModuleComponent itemAlerts = module("item-alerts", ClickGuiCategory.GAME, "ItemAlerts",
@@ -273,6 +275,34 @@ public final class ClickGuiCatalog {
             () -> Minecraft.getMinecraft().displayGuiScreen(new HudEditorScreen(parent, HudEditorScreen.Target.SESSION))));
         sessionStats.add(new ActionSettingComponent(fonts, "Reset session", "Reset", () -> core.sessionStats().reset()));
         modules.add(sessionStats);
+
+        ModuleComponent tabStats = module("tab-stats", ClickGuiCategory.GAME, "Tab Stats",
+            "Shows FKDR and winstreak after names in the tab list",
+            () -> config.tabStats.enabled, value -> { config.tabStats.enabled = value; save(); });
+        tabStats.add(new BooleanSettingComponent(fonts, "FKDR", () -> config.tabStats.fkdr,
+            value -> { config.tabStats.fkdr = value; save(); }));
+        tabStats.add(new BooleanSettingComponent(fonts, "Winstreak", () -> config.tabStats.winstreak,
+            value -> { config.tabStats.winstreak = value; save(); }));
+        tabStats.add(new BooleanSettingComponent(fonts, "Mark nicked players", () -> config.tabStats.nicked,
+            value -> { config.tabStats.nicked = value; save(); }));
+        modules.add(tabStats);
+
+        ModuleComponent media = module("media-display", ClickGuiCategory.CLIENT, "Media Display",
+            "Now playing from Spotify, YouTube, or any desktop media player",
+            () -> config.musicHud.enabled, value -> { config.musicHud.enabled = value; save(); });
+        media.add(new ModeSettingComponent(fonts, "Mode", MyahConfig.SUPPORTED_MEDIA_MODES,
+            () -> config.musicHud.theme, value -> { config.musicHud.theme = value; save(); }));
+        media.add(new BooleanSettingComponent(fonts, "Album artwork",
+            () -> config.musicHud.artwork, value -> { config.musicHud.artwork = value; save(); }));
+        media.add(new BooleanSettingComponent(fonts, "Show when paused",
+            () -> config.musicHud.showWhenPaused, value -> { config.musicHud.showWhenPaused = value; save(); }));
+        media.add(new NumberSettingComponent(fonts, "Scale", .7D, 1.5D, .05D, "x",
+            () -> (double) config.musicHud.scale, value -> { config.musicHud.scale = (float) value; save(); }));
+        media.add(new NumberSettingComponent(fonts, "Opacity", 90D, 240D, 5D, "",
+            () -> (double) config.musicHud.opacity, value -> { config.musicHud.opacity = (int) value; save(); }));
+        media.add(new ActionSettingComponent(fonts, "Position", "Move HUD",
+            () -> Minecraft.getMinecraft().displayGuiScreen(new HudEditorScreen(parent, HudEditorScreen.Target.MEDIA))));
+        modules.add(media);
 
         ModuleComponent party = module("party-automation", ClickGuiCategory.GAME, "Party Automation",
             "Invites and accepts myah friends on Hypixel",

@@ -8,6 +8,20 @@ import org.objectweb.asm.*;
 import static org.junit.Assert.*;
 
 public final class ViewModelHookTest {
+    @Test public void lunarCallsOnlyTheGameVisibleRelay() {
+        byte[] patched = ViewModelHook.patch(renderer("hand", "(F)V"), "hand", "Matrix", "push", true);
+        final List<String> callbacks = new ArrayList<String>();
+        new ClassReader(patched).accept(new ClassVisitor(Opcodes.ASM5) {
+            @Override public MethodVisitor visitMethod(int access, String name, String descriptor, String signature, String[] exceptions) {
+                return new MethodVisitor(Opcodes.ASM5) {
+                    @Override public void visitMethodInsn(int opcode, String owner, String method, String descriptor, boolean itf) {
+                        if (owner.startsWith("dev/myah/")) callbacks.add(owner + "." + method);
+                    }
+                };
+            }
+        }, 0);
+        assertEquals(Arrays.asList("dev/myah/attach/LunarHookRelay.fire"), callbacks);
+    }
     @Test public void appliesOnceInsideTheHeldItemMatrixScope() {
         byte[] patched = ViewModelHook.patch(renderer("hand", "(F)V"), "hand", "Matrix", "push");
         assertNotNull(patched);

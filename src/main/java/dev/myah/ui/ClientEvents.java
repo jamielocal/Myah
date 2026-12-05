@@ -85,6 +85,8 @@ public final class ClientEvents {
         MyahCore.get().config().get(), MyahCore.get().sessionStats(), MyahCore.get().fonts());
     private final dev.myah.render.hud.ResourceCountRenderer resourceCount = new dev.myah.render.hud.ResourceCountRenderer(
         MyahCore.get().config().get(), MyahCore.get().fonts());
+    private final dev.myah.render.hud.MediaDisplayRenderer mediaDisplay = new dev.myah.render.hud.MediaDisplayRenderer(
+        MyahCore.get().config().get(), MyahCore.get().music(), MyahCore.get().fonts());
     private final CompassInventoryService compassInventory = new CompassInventoryService(MyahCore.get().config().get(), MyahCore.get().games());
     private final dev.myah.render.hud.BedTrackerRenderer bedTracker = new dev.myah.render.hud.BedTrackerRenderer(
         MyahCore.get().config().get(), MyahCore.get().bedTracker(), MyahCore.get().fonts());
@@ -115,6 +117,8 @@ public final class ClientEvents {
         MyahCore core = MyahCore.get();
         packetTest.tick(minecraft);
         core.connectionAlerts().tick();
+        core.music().tick();
+        dev.myah.render.tab.StatsTabOverlay.install(minecraft, core.config().get(), core.players());
         core.displayFaker().tick();
         core.freelook().tick();
         core.hitReg().tick();
@@ -133,6 +137,7 @@ public final class ClientEvents {
         compassInventory.tick();
         syncOverlayPlayerSource(core);
         core.players().tick();
+        core.snipeAlerts().observeGear(minecraft, equipmentGame);
         core.snipeAlerts().tick(new java.util.ArrayList<dev.myah.player.TrackedPlayer>(core.players().snapshot()));
         if (minecraft.theWorld != null) for (Object value : minecraft.theWorld.playerEntities) {
             if (value instanceof net.minecraft.entity.player.EntityPlayer && value != minecraft.thePlayer) core.anticheat().observe((net.minecraft.entity.player.EntityPlayer) value);
@@ -474,7 +479,7 @@ public final class ClientEvents {
         try {
             RenderPrimitives.restoreHudState();
             if (!(Minecraft.getMinecraft().currentScreen instanceof dev.myah.ui.screen.HudEditorScreen)) {
-                overlay.render(); sessionStats.render(); resourceCount.render(); bedTracker.render();
+                overlay.render(); sessionStats.render(); resourceCount.render(); bedTracker.render(); mediaDisplay.render();
             }
             heightLimit.render(); freeCompass.render(); debug.render();
             if (Minecraft.getMinecraft().currentScreen == null) notifications.render();

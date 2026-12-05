@@ -629,7 +629,6 @@ public final class AccountsScreen extends MyahScreen {
         } else if (selected == Mode.ALT_SHOPS) {
             addPopupOption("Fernan.club", () -> openShop(AltShopScreen.Shop.FERNAN));
             addPopupOption("Localts.store", () -> openShop(AltShopScreen.Shop.LOCALTS));
-            addPopupOption("Ravealts.com", () -> openShop(AltShopScreen.Shop.RAVEALTS));
         }
     }
 

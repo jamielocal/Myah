@@ -27,7 +27,6 @@ public final class AltShopScreenTest {
     @Test public void sendsCurlForLocaltsAndABrowserAgentForTheOtherShops() {
         Assert.assertEquals("curl/8.7.1", AltShopScreen.userAgent(AltShopScreen.Shop.LOCALTS));
         Assert.assertTrue(AltShopScreen.userAgent(AltShopScreen.Shop.FERNAN).startsWith("Mozilla/5.0"));
-        Assert.assertTrue(AltShopScreen.userAgent(AltShopScreen.Shop.RAVEALTS).startsWith("Mozilla/5.0"));
     }
 
     @Test public void mapsLocaltsApiPaths() {

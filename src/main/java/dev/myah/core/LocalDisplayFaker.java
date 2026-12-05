@@ -42,6 +42,12 @@ public final class LocalDisplayFaker {
     private String originalTabText;
     private String renderedTabText;
     private String originalTabTeam;
+    /** Space and '!' sort before the digits/letters servers use for rank teams (vanilla compares names). */
+    static final String TOP_TAB_TEAM = " !myah_0";
+    /** Prefix for per-player teams that pin other myah users; sorts right after our own pinned entry. */
+    static final String REMOTE_TOP_TAB_TEAM = " !myah_1";
+    /** Remote player name (lowercase) -> the server team they were in before being pinned. */
+    private final Map<String, String> remotePins = new HashMap<String, String>();
     private boolean fakingExperience;
     private int originalExperienceLevel;
     private int originalExperienceTotal;
@@ -241,11 +247,20 @@ public final class LocalDisplayFaker {
         if (System.currentTimeMillis() < nextRemoteTabUpdateAt) return;
         nextRemoteTabUpdateAt = System.currentTimeMillis() + 250L;
         Set<UUID> present = new HashSet<UUID>();
+        Set<String> pinned = new HashSet<String>();
         UUID ownUuid = minecraft.thePlayer.getUniqueID();
+        // BedWars teams drive tab colours and grouping in a match, so pins only apply outside games.
+        boolean inGame = MyahCore.get().games().getState() == BedWarsGameState.IN_GAME;
         for (NetworkPlayerInfo info : minecraft.getNetHandler().getPlayerInfoMap()) {
             UUID uuid = info.getGameProfile().getId();
             if (ownUuid.equals(uuid)) continue;
             present.add(uuid);
+            String playerName = info.getGameProfile().getName();
+            dev.myah.user.UserService.PresenceProfile profile = MyahCore.get().users().remoteProfile(playerName);
+            if (!inGame && playerName != null && profile != null && pinsRankToTop(profile.getRank())
+                && pinRemote(minecraft.theWorld.getScoreboard(), playerName)) {
+                pinned.add(playerName.toLowerCase(Locale.ROOT));
+            }
             IChatComponent current = info.getDisplayName();
             String currentText = displayText(info, current);
             RemoteTabName previous = remoteTabNames.get(uuid);
@@ -267,12 +282,44 @@ public final class LocalDisplayFaker {
             if (present.contains(uuid)) continue;
             restoreRemoteTabName(minecraft, uuid, remoteTabNames.remove(uuid));
         }
+        for (String name : new ArrayList<String>(remotePins.keySet())) {
+            if (!pinned.contains(name)) unpinRemote(minecraft, name);
+        }
     }
 
     private void restoreRemoteTabNames(Minecraft minecraft) {
         for (UUID uuid : new ArrayList<UUID>(remoteTabNames.keySet())) {
             restoreRemoteTabName(minecraft, uuid, remoteTabNames.remove(uuid));
         }
+        for (String name : new ArrayList<String>(remotePins.keySet())) unpinRemote(minecraft, name);
+    }
+
+    /**
+     * Moves another myah user into a local per-player team that sorts above server teams, copying
+     * their real team's styling so name tags look unchanged. Returns false when they have no team.
+     */
+    private boolean pinRemote(Scoreboard board, String playerName) {
+        String key = playerName.toLowerCase(Locale.ROOT);
+        String pinName = REMOTE_TOP_TAB_TEAM + key;
+        ScorePlayerTeam current = board.getPlayersTeam(playerName);
+        if (current == null) return false;
+        if (!pinName.equals(current.getRegisteredName())) remotePins.put(key, current.getRegisteredName());
+        String original = remotePins.get(key);
+        ScorePlayerTeam pin = topTabTeam(board, pinName, original == null ? null : board.getTeam(original));
+        if (current != pin) board.addPlayerToTeam(playerName, pinName);
+        return true;
+    }
+
+    private void unpinRemote(Minecraft minecraft, String key) {
+        String original = remotePins.remove(key);
+        if (minecraft == null || minecraft.theWorld == null) return;
+        Scoreboard board = minecraft.theWorld.getScoreboard();
+        ScorePlayerTeam pin = board.getTeam(REMOTE_TOP_TAB_TEAM + key);
+        if (pin == null) return;
+        String member = null;
+        for (String name : pin.getMembershipCollection()) member = name;
+        if (member != null && original != null && board.getTeam(original) != null) board.addPlayerToTeam(member, original);
+        board.removeTeam(pin);
     }
 
     private static void restoreRemoteTabName(Minecraft minecraft, UUID uuid, RemoteTabName snapshot) {
@@ -281,16 +328,21 @@ public final class LocalDisplayFaker {
         if (info != null && snapshot.renderedText.equals(displayText(info, info.getDisplayName()))) info.setDisplayName(snapshot.originalName);
     }
 
-    /** Vanilla orders the tab list by team, not its display text. Join a matching rank team locally. */
+    /**
+     * Vanilla orders the tab list by team registered name, not display text. Join a matching rank team
+     * locally; YouTube, Staff, and Custom ranks instead join a local team that sorts above every server team.
+     */
     private void updateTabTeam(Minecraft minecraft, UUID ownUuid) {
         if (minecraft.theWorld == null || minecraft.thePlayer == null) return;
         Scoreboard board = minecraft.theWorld.getScoreboard();
         ScorePlayerTeam current = board.getPlayersTeam(minecraft.thePlayer.getName());
         if (originalTabTeam == null) {
-            if (current == null) return;
+            if (current == null || TOP_TAB_TEAM.equals(current.getRegisteredName())) return;
             originalTabTeam = current.getRegisteredName();
         }
-        ScorePlayerTeam target = matchingRankTeam(minecraft, ownUuid, config.fakers.displayedRank());
+        ScorePlayerTeam rankTeam = matchingRankTeam(minecraft, ownUuid, config.fakers.displayedRank());
+        ScorePlayerTeam target = pinsToTop(config.fakers.fakeRank)
+            ? topTabTeam(board, TOP_TAB_TEAM, rankTeam != null ? rankTeam : board.getTeam(originalTabTeam)) : rankTeam;
         if (target == null) {
             restoreTabTeam(minecraft);
             return;
@@ -302,9 +354,37 @@ public final class LocalDisplayFaker {
 
     private void restoreTabTeam(Minecraft minecraft) {
         if (originalTabTeam == null || minecraft == null || minecraft.theWorld == null || minecraft.thePlayer == null) return;
-        ScorePlayerTeam original = minecraft.theWorld.getScoreboard().getTeam(originalTabTeam);
-        if (original != null) minecraft.theWorld.getScoreboard().addPlayerToTeam(minecraft.thePlayer.getName(), originalTabTeam);
+        Scoreboard board = minecraft.theWorld.getScoreboard();
+        ScorePlayerTeam original = board.getTeam(originalTabTeam);
+        if (original != null) board.addPlayerToTeam(minecraft.thePlayer.getName(), originalTabTeam);
+        ScorePlayerTeam top = board.getTeam(TOP_TAB_TEAM);
+        if (top != null) board.removeTeam(top);
         originalTabTeam = null;
+    }
+
+    /** Ranks with no ordinary tab bracket of their own are pinned to the very top of the tab list. */
+    static boolean pinsToTop(String fakeRank) {
+        return "YOUTUBE".equals(fakeRank) || "STAFF".equals(fakeRank) || MyahConfig.FAKE_RANK_CUSTOM.equals(fakeRank);
+    }
+
+    /** Same rule for a published (displayed) rank, where a custom rank arrives as its own text. */
+    static boolean pinsRankToTop(String displayedRank) {
+        if (displayedRank == null || displayedRank.isEmpty()) return false;
+        return "YOUTUBE".equals(displayedRank) || "STAFF".equals(displayedRank)
+            || !MyahConfig.SUPPORTED_FAKE_RANKS.contains(displayedRank);
+    }
+
+    /** Local-only team whose name sorts before server teams; it borrows the styling of {@code style}. */
+    private static ScorePlayerTeam topTabTeam(Scoreboard board, String name, ScorePlayerTeam style) {
+        ScorePlayerTeam team = board.getTeam(name);
+        if (team == null) team = board.createTeam(name);
+        if (style != null && style != team) {
+            if (!style.getColorPrefix().equals(team.getColorPrefix())) team.setNamePrefix(style.getColorPrefix());
+            if (!style.getColorSuffix().equals(team.getColorSuffix())) team.setNameSuffix(style.getColorSuffix());
+            if (team.getNameTagVisibility() != style.getNameTagVisibility()) team.setNameTagVisibility(style.getNameTagVisibility());
+            if (team.getChatFormat() != style.getChatFormat()) team.setChatFormat(style.getChatFormat());
+        }
+        return team;
     }
 
     private static ScorePlayerTeam matchingRankTeam(Minecraft minecraft, UUID ownUuid, String rank) {

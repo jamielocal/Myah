@@ -11,11 +11,45 @@ import java.security.MessageDigest;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
-/** Uses the running game's native Forge loader or OneClient's Forge Compat remapper. */
+/** Uses native Forge, Lunar's Ichor Forge loader, or OneClient's Forge Compat remapper. */
 public final class RuntimeAgent {
     private RuntimeAgent() { }
 
     public static synchronized void agentmain(String argument, Instrumentation instrumentation) throws Exception {
+        if (argument != null && argument.startsWith("myah:lunar-test-gameplay:")) {
+            String request = argument.substring("myah:lunar-test-gameplay:".length());
+            String id = request.substring(0, 36);
+            String report = LunarGameplaySmoke.run(instrumentation, Paths.get(request.substring(37)));
+            System.setProperty(LunarRuntimeProbe.REPORT_PROPERTY, id + "\n" + report);
+            return;
+        }
+        if (argument != null && argument.startsWith("myah:lunar-prepare-world:")) {
+            String request = argument.substring("myah:lunar-prepare-world:".length());
+            System.setProperty(LunarRuntimeProbe.REPORT_PROPERTY, request + "\n" + LunarModuleSmoke.prepareWorld(instrumentation));
+            return;
+        }
+        if (argument != null && argument.startsWith("myah:lunar-test-modules:")) {
+            String request = argument.substring("myah:lunar-test-modules:".length());
+            System.setProperty(LunarRuntimeProbe.REPORT_PROPERTY, request + "\n" + LunarModuleSmoke.run(instrumentation));
+            return;
+        }
+        if ("myah:lunar-open-gui".equals(argument)) {
+            if (!"true".equals(System.getProperty("myah.lunar.active"))) throw new IllegalStateException("Myah is not active in Lunar");
+            Class<?> minecraft = findLoaded(instrumentation.getAllLoadedClasses(), "net.minecraft.client.Minecraft");
+            Class.forName("dev.myah.attach.LunarHookRelay", true, minecraft.getClassLoader())
+                .getMethod("fire", String.class, Object[].class).invoke(null, "openGui", new Object[0]);
+            System.setProperty("myah.lunar.guiRequest", "ready");
+            return;
+        }
+        if (argument != null && argument.startsWith(LunarRuntimeProbe.ARGUMENT + ":")) {
+            String request = argument.substring(LunarRuntimeProbe.ARGUMENT.length() + 1);
+            if (!java.util.UUID.fromString(request).toString().equals(request)) {
+                throw new IllegalArgumentException("Invalid Lunar probe request");
+            }
+            System.clearProperty(LunarRuntimeProbe.REPORT_PROPERTY);
+            System.setProperty(LunarRuntimeProbe.REPORT_PROPERTY, request + "\n" + LunarRuntimeProbe.report(instrumentation.getAllLoadedClasses()));
+            return;
+        }
         try {
             Path mod = AttachLauncher.validateMod(argument);
             Class<?> compatibility = null;
@@ -30,10 +64,18 @@ public final class RuntimeAgent {
             }
             Class<?> minecraft = findLoaded(instrumentation.getAllLoadedClasses(), "net.minecraft.client.Minecraft");
             ClassLoader loader = minecraft.getClassLoader();
+            if (isLunarJar(mod)) {
+                if (!isIchorLoader(loader) || compatibility != null
+                    || findLoaded(instrumentation.getAllLoadedClasses(), "net.minecraftforge.fml.common.Loader") != null) {
+                    throw new IllegalArgumentException("The Lunar compatibility jar requires plain Lunar without an active Forge layer");
+                }
+                startLunar(mod, loader, instrumentation);
+                return;
+            }
             if (compatibility == null) {
                 Class<?> forge = findLoaded(instrumentation.getAllLoadedClasses(), "net.minecraftforge.fml.common.Loader");
                 if (forge == null) {
-                    System.setProperty("myah.attach.status", "waiting");
+                    System.setProperty("myah.attach.status", isIchorLoader(loader) ? "unsupported-lunar" : "waiting");
                     return;
                 }
                 if (!"1.8.9".equals(forge.getField("MC_VERSION").get(null))) {
@@ -99,18 +141,90 @@ public final class RuntimeAgent {
         return requested.equals(loaded) ? "ready" : "restart-required";
     }
 
+    static boolean isLunarJar(Path path) throws Exception {
+        try (java.util.jar.JarFile jar = new java.util.jar.JarFile(path.toFile())) {
+            return jar.getManifest() != null && "lunar-mcp".equals(jar.getManifest().getMainAttributes().getValue("Myah-Runtime"));
+        }
+    }
+
+    private static void startLunar(Path source, ClassLoader game, Instrumentation instrumentation) throws Exception {
+        Path cached = cacheMod(source, Paths.get(System.getProperty("java.io.tmpdir"), "myah-runtime"));
+        if ("true".equals(System.getProperty("myah.lunar.active"))) {
+            if (!"ready".equals(System.getProperty("myah.lunar.events"))) {
+                System.setProperty("myah.attach.status", "failed");
+                return;
+            }
+            System.setProperty("myah.attach.status", existingBuildStatus(cached.getFileName().toString(), System.getProperty("myah.lunar.loadedJar")));
+            return;
+        }
+        Path relayJar = Files.createTempFile(cached.getParent(), "myah-lunar-relay-", ".jar");
+        try (java.util.jar.JarOutputStream output = new java.util.jar.JarOutputStream(Files.newOutputStream(relayJar));
+             InputStream input = RuntimeAgent.class.getClassLoader().getResourceAsStream("dev/myah/attach/LunarHookRelay.class")) {
+            if (input == null) throw new IllegalStateException("The native agent is missing its Lunar relay");
+            output.putNextEntry(new java.util.jar.JarEntry("dev/myah/attach/LunarHookRelay.class"));
+            byte[] buffer = new byte[4096];
+            for (int count; (count = input.read(buffer)) != -1;) output.write(buffer, 0, count);
+            output.closeEntry();
+        }
+        addForgeJar(game, relayJar);
+        Class.forName("dev.myah.attach.LunarHookRelay", true, game).getMethod("connect", java.util.function.BiFunction.class);
+        LunarClassLoader child = new LunarClassLoader(cached.toUri().toURL(), game);
+        try {
+            try (java.util.jar.JarFile jar = new java.util.jar.JarFile(cached.toFile())) {
+                java.util.Enumeration<java.util.jar.JarEntry> entries = jar.entries();
+                while (entries.hasMoreElements()) {
+                    String name = entries.nextElement().getName();
+                    if (!name.startsWith("dev/myah/") || !name.endsWith(".class")) continue;
+                    String typeName = name.substring(0, name.length() - 6).replace('/', '.');
+                    System.setProperty("myah.lunar.linkCheck", typeName);
+                    Class<?> type = Class.forName(typeName, false, child);
+                    type.getDeclaredConstructors();
+                    type.getDeclaredMethods();
+                    type.getDeclaredFields();
+                }
+            }
+            System.clearProperty("myah.lunar.linkCheck");
+            Class<?> bootstrap = Class.forName("dev.myah.core.LunarBootstrap", true, child);
+            Future<?> initialization = (Future<?>) bootstrap.getMethod("start", Instrumentation.class).invoke(null, instrumentation);
+            initialization.get(60, TimeUnit.SECONDS);
+            System.setProperty("myah.lunar.loadedJar", cached.getFileName().toString());
+            System.setProperty("myah.attach.status", "ready");
+            System.out.println("[MYAH ATTACH] Plain Lunar compatibility bridge initialized");
+        } catch (Exception | LinkageError failure) {
+            child.close();
+            String linking = System.getProperty("myah.lunar.linkCheck");
+            if (linking != null) System.err.println("[MYAH ATTACH] Link check failed in " + linking);
+            System.clearProperty("myah.lunar.linkCheck");
+            throw failure;
+        }
+    }
+
     private static Class<?> findLoaded(Class<?>[] classes, String name) {
         for (Class<?> type : classes) if (name.equals(type.getName())) return type;
         return null;
     }
 
     static void addForgeJar(ClassLoader loader, Path mod) throws Exception {
-        boolean launchLoader = false;
+        boolean supported = isIchorLoader(loader);
         for (Class<?> type = loader.getClass(); type != null; type = type.getSuperclass()) {
-            if ("net.minecraft.launchwrapper.LaunchClassLoader".equals(type.getName())) launchLoader = true;
+            if ("net.minecraft.launchwrapper.LaunchClassLoader".equals(type.getName())) supported = true;
         }
-        if (!launchLoader) throw new IllegalArgumentException("The Forge client must use LaunchClassLoader");
+        if (!supported) throw new IllegalArgumentException("The Forge client must use LaunchClassLoader or Lunar Ichor");
         loader.getClass().getMethod("addURL", java.net.URL.class).invoke(loader, mod.toUri().toURL());
+    }
+
+    static boolean isIchorLoader(ClassLoader loader) {
+        if (loader == null) return false;
+        for (Class<?> type = loader.getClass(); type != null; type = type.getSuperclass()) {
+            if (type.getName().startsWith("com.moonsworth.lunar.ichor.")
+                && java.net.URLClassLoader.class.isAssignableFrom(type)) return true;
+            if (java.net.URLClassLoader.class.isAssignableFrom(type)) {
+                for (Class<?> contract : type.getInterfaces()) {
+                    if (contract.getName().startsWith("com.moonsworth.lunar.ichor.api.")) return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static boolean hasMinecraftInstance(Class<?>[] classes) throws IllegalAccessException {

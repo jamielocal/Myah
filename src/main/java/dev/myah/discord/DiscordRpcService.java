@@ -25,7 +25,7 @@ public final class DiscordRpcService {
     private static final String DETAILS = "Myah!";
     private static final String DESCRIPTION = "The Best Overlay";
     private static final String BUTTON_LABEL = "Download Now!";
-    private static final String BUTTON_URL = "https://discord.gg/flying";
+    private static final String BUTTON_URL = dev.myah.config.MyahConfig.DISCORD_RPC_BUTTON_URL;
     private static final String SEPARATOR = " | ";
     /** Discord rejects activity strings longer than this. */
     private static final int FIELD_LIMIT = 128;

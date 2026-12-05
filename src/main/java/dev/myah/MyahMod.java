@@ -14,7 +14,7 @@ public final class MyahMod {
 
     public static final String MOD_ID = "myah";
     public static final String NAME = "myah";
-    public static final String VERSION = "261202-main (beta)";
+    public static final String VERSION = "261204-main (beta)";
 
     @Mod.Instance(MOD_ID)
     private static MyahMod instance;

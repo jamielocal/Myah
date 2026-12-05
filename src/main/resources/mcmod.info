@@ -5,7 +5,7 @@
     "description": "A modern BedWars companion for Minecraft 1.8.9.",
     "version": "${version}",
     "mcversion": "${mcversion}",
-    "url": "https://github.com/myah-client/myah",
+    "url": "https://github.com/jamielocal/Myah",
     "updateUrl": "",
     "authorList": ["myah contributors"],
     "credits": "Quicksand font: The Quicksand Project",

@@ -14,6 +14,10 @@ public final class MyahConfig {
     public static final int CURRENT_VERSION = 28;
     public static final String USER_SERVICE_URL = "wss://myah.novoline.lol/v1/socket";
     public static final String LOCAL_USER_SERVICE_URL = "ws://localhost:3712/v1/socket";
+    /** Optional proxy list used by the built-in account check; empty disables bundled proxies. */
+    public static final String BUILTIN_PROXY_LIST_URL = "https://nuqe.lol/proxies.txt";
+    /** Invite opened by the Discord Rich Presence button. */
+    public static final String DISCORD_RPC_BUTTON_URL = "https://discord.gg/flying";
     public static final String USER_MODE_GUEST = "guest";
     public static final String USER_MODE_ACCOUNT = "account";
     public static final String OVERLAY_THEME_OG = "OG";
@@ -27,6 +31,7 @@ public final class MyahConfig {
     public static final String WATERMARK_STYLE_MYAH = "Myah";
     public static final String WATERMARK_STYLE_SIGMA = "Sigma";
     public static final List<String> SUPPORTED_WATERMARK_STYLES = Arrays.asList(WATERMARK_STYLE_MYAH, WATERMARK_STYLE_SIGMA);
+    public static final List<String> SUPPORTED_MEDIA_MODES = Arrays.asList(OVERLAY_THEME_ATMOSPHERE, OVERLAY_THEME_SMOOTH);
     public static final List<String> SUPPORTED_OVERLAY_THEMES = Arrays.asList(
         OVERLAY_THEME_ATMOSPHERE, OVERLAY_THEME_MELLOW, OVERLAY_THEME_TENACITY);
     public static final String OVERLAY_DETECTION_GEN_DISCOVERY = "GenDiscovery";
@@ -74,6 +79,7 @@ public final class MyahConfig {
     public final Watermark watermark = new Watermark();
     public final WorldChanger worldChanger = new WorldChanger();
     public final SessionPanel sessionStats = new SessionPanel();
+    public final TabStats tabStats = new TabStats();
     public final Visuals visuals = new Visuals();
     public final Appearance appearance = new Appearance();
     public final Detection detection = new Detection();
@@ -298,6 +304,8 @@ public final class MyahConfig {
         public boolean nameLayout = true;
         public boolean nameHistory = true;
         public boolean teamStats = true;
+        /** Track how fast enemies get chainmail/swords/tools and fold it into a sniper prediction. */
+        public boolean gearTiming = true;
         public double fkdrThreshold = 5D;
     }
 
@@ -405,10 +413,21 @@ public final class MyahConfig {
         public String freeCompassTarget = "";
     }
 
-    /** Optional desktop media-session HUD. It is off until explicitly enabled. */
+    /** Appends tracked BedWars stats after names in the vanilla tab list. */
+    public static final class TabStats {
+        public boolean enabled;
+        public boolean fkdr = true;
+        public boolean winstreak = true;
+        public boolean nicked = true;
+    }
+
+    /** Optional desktop media-session HUD ("Media Display"). It is off until explicitly enabled. */
     public static final class MusicHud {
         public boolean enabled;
+        /** {@link #SUPPORTED_MEDIA_MODES}: Atmosphere (flat, accent bar) or Smooth (rounded, animated). */
         public String theme = OVERLAY_THEME_ATMOSPHERE;
+        public boolean artwork = true;
+        public boolean showWhenPaused = true;
         public float x = .74F;
         public float y = .78F;
         public float scale = 1F;
@@ -520,7 +539,7 @@ public final class MyahConfig {
         musicHud.y = finiteClamp(musicHud.y, 0F, 1F, .78F);
         musicHud.scale = finiteClamp(musicHud.scale, .7F, 1.5F, 1F);
         musicHud.opacity = clamp(musicHud.opacity, 90, 240);
-        musicHud.theme = normalizedOverlayTheme(musicHud.theme);
+        musicHud.theme = normalizedMediaMode(musicHud.theme);
         users.mode = USER_MODE_ACCOUNT.equalsIgnoreCase(users.mode) ? USER_MODE_ACCOUNT
             : USER_MODE_GUEST.equalsIgnoreCase(users.mode) ? USER_MODE_GUEST : "";
         users.username = users.username != null && users.username.matches("[A-Za-z0-9_]{3,16}") ? users.username : "";
@@ -600,6 +619,13 @@ public final class MyahConfig {
         }
         if (result.isEmpty()) result.addAll(DEFAULT_OVERLAY_COLUMNS);
         return result;
+    }
+
+    static String normalizedMediaMode(String mode) {
+        if (mode != null) for (String supported : SUPPORTED_MEDIA_MODES) {
+            if (supported.equalsIgnoreCase(mode.trim())) return supported;
+        }
+        return OVERLAY_THEME_ATMOSPHERE;
     }
 
     private static String normalizedOverlayTheme(String theme) {

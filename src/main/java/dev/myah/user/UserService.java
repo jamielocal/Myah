@@ -47,6 +47,12 @@ public final class UserService {
     private static final int IRC_MAX_MESSAGE_LENGTH = 256;
     private static final int IRC_POLL_LIMIT = 20;
     private static final Pattern LIQUID_PROXY_SERVER = Pattern.compile("^(?:[a-z0-9-]+\\.)*liquidproxy\\.[a-z0-9-]+$");
+    /** Minimum spacing between Minecraft-name verifications, and the retry delay after a failure. */
+    private static final long VERIFY_SPACING_MS = 60000L;
+    private static final long VERIFY_RETRY_MS = 5L * 60000L;
+    private final TaskExecutor executor;
+    private volatile boolean verifyPending;
+    private volatile long verifyBackoffUntil;
     private final LocalUserSocket socket;
     private final CredentialsStore credentials;
     private final MyahConfig config;
@@ -76,6 +82,7 @@ public final class UserService {
     private boolean friendsInitialized;
 
     public UserService(TaskExecutor executor, CredentialsStore credentials, MyahConfig config) {
+        this.executor = executor;
         this.socket = new LocalUserSocket(executor, config.users.serviceUrl == null ? USER_SERVICE_URL : config.users.serviceUrl);
         this.credentials = credentials;
         this.config = config;
@@ -354,11 +361,15 @@ public final class UserService {
     private synchronized void sendPresence(JsonObject body) {
         final String payload = body.toString();
         final String token = credentials.get(TOKEN_KEY).value;
+        final String minecraftName = string(body, "minecraftName");
         presenceRequest = presenceRequest.exceptionally(failure -> null)
             .thenCompose(ignored -> request("/v1/presence", payload, token));
         presenceRequest.whenComplete((response, failure) -> {
             if (failure != null) MyahLog.warn("Could not publish myah-user presence", failure);
-            else if (response == null || response.getStatusCode() != 200) {
+            else if (response != null && response.getStatusCode() == 403 && !minecraftName.isEmpty()) {
+                // The server only accepts names proven through Mojang; prove it, then republish.
+                verifyName(minecraftName);
+            } else if (response == null || response.getStatusCode() != 200) {
                 MyahLog.warn("myah-user presence update rejected (HTTP " + (response == null ? 0 : response.getStatusCode()) + ')');
             } else {
                 try { config.users.role = role(string(new JsonParser().parse(response.getBody()).getAsJsonObject(), "role")); }
@@ -366,6 +377,56 @@ public final class UserService {
             }
         });
     }
+
+    /**
+     * Proves ownership of {@code minecraftName}: the server issues a one-time server id, this client
+     * joins it through Mojang's session service (as when joining any online-mode server), and the
+     * server confirms with Mojang's hasJoined. The session token goes only to Mojang, never to myah.
+     */
+    private void verifyName(final String minecraftName) {
+        if (verifyPending || System.currentTimeMillis() < verifyBackoffUntil || !isSignedIn()) return;
+        verifyPending = true;
+        JsonObject challenge = new JsonObject();
+        challenge.addProperty("minecraftName", minecraftName);
+        authorizedPost("/v1/name-challenge", challenge).thenCompose(response -> {
+            if (response == null || response.getStatusCode() != 200) {
+                throw new IllegalStateException("challenge rejected (HTTP " + (response == null ? 0 : response.getStatusCode()) + ')');
+            }
+            final String serverId = string(new JsonParser().parse(response.getBody()).getAsJsonObject(), "serverId");
+            if (!validServerId(serverId)) throw new IllegalStateException("invalid challenge");
+            return executor.supply(() -> {
+                joinSession(minecraftName, serverId);
+                return serverId;
+            });
+        }).thenCompose(serverId -> {
+            JsonObject proof = new JsonObject();
+            proof.addProperty("minecraftName", minecraftName);
+            proof.addProperty("serverId", serverId);
+            return authorizedPost("/v1/name-verify", proof);
+        }).whenComplete((response, failure) -> {
+            boolean verified = failure == null && response != null && response.getStatusCode() == 200;
+            verifyBackoffUntil = System.currentTimeMillis() + (verified ? VERIFY_SPACING_MS : VERIFY_RETRY_MS);
+            verifyPending = false;
+            if (verified) {
+                Minecraft.getMinecraft().addScheduledTask(() -> { sendPresenceOnJoin = true; });
+            } else {
+                MyahLog.warn("Could not verify the Minecraft name for myah presence"
+                    + (response == null ? "" : " (HTTP " + response.getStatusCode() + ')'), failure);
+            }
+        });
+    }
+
+    /** Mojang session join for the active account; runs on the background executor. */
+    private static void joinSession(String minecraftName, String serverId) throws Exception {
+        Minecraft minecraft = Minecraft.getMinecraft();
+        net.minecraft.util.Session session = minecraft.getSession();
+        if (session == null || session.getProfile() == null || !minecraftName.equalsIgnoreCase(session.getUsername())) {
+            throw new IllegalStateException("The active session does not match the in-game name");
+        }
+        minecraft.getSessionService().joinServer(session.getProfile(), session.getToken(), serverId);
+    }
+
+    static boolean validServerId(String value) { return value != null && value.matches("[0-9a-f]{16,64}"); }
 
     private String sharedCape() {
         return config.users.shareCosmetics && config.cosmetics.enabled && "Minecraft".equals(config.cosmetics.capeSource)
@@ -681,7 +742,7 @@ public final class UserService {
         String rank = EnumChatFormatting.getTextWithoutFormattingCodes(value).trim().toUpperCase(Locale.ROOT);
         return "VIP".equals(rank) || "VIP+".equals(rank) || "MVP".equals(rank) || "MVP+".equals(rank)
             || "MVP++".equals(rank) || "YOUTUBE".equals(rank) || "STAFF".equals(rank) || "OWNER".equals(rank) || "ADMIN".equals(rank)
-            || "MOD".equals(rank) || "HELPER".equals(rank) || "GM".equals(rank) || "á‹ž".equals(rank);
+            || "MOD".equals(rank) || "HELPER".equals(rank) || "GM".equals(rank) || "ዞ".equals(rank);
     }
 
     private static String coloredRank(String rank) {
@@ -690,7 +751,7 @@ public final class UserService {
         if ("MVP".equals(rank)) return "\u00a7b[MVP] ";
         if ("MVP++".equals(rank)) return "\u00a76[MVP\u00a7c++\u00a76] ";
         if ("YOUTUBE".equals(rank)) return "\u00a7c[\u00a7fYOUTUBE\u00a7c] ";
-        if ("STAFF".equals(rank)) return "\u00a7c[\u00a7eá‹ž\u00a7c] ";
+        if ("STAFF".equals(rank)) return "\u00a7c[\u00a7eዞ\u00a7c] ";
         if ("MVP+".equals(rank)) return "\u00a7b[MVP\u00a7c+\u00a7b] ";
         return "\u00a7d[" + rank + "\u00a7d] ";
     }
@@ -864,6 +925,7 @@ public final class UserService {
         final boolean wings;
         final String wingColor;
         public String getCape() { return cape; }
+        public String getRank() { return rank; }
         public int getStars() { return stars; }
         public boolean hasWings() { return wings; }
         public String getWingColor() { return wingColor; }

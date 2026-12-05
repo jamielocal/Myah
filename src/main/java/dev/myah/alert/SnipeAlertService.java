@@ -24,6 +24,10 @@ import java.util.Set;
 import java.util.UUID;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.network.NetworkPlayerInfo;
+import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.item.Item;
+import net.minecraft.item.ItemStack;
+import net.minecraft.util.ResourceLocation;
 
 /** Local BedWars player advisories; an alert is a review hint, never a cheating verdict. */
 public final class SnipeAlertService {
@@ -35,7 +39,10 @@ public final class SnipeAlertService {
     private final MyahConfig config;
     private final NotificationManager notifications;
     private final HttpService http;
-    private final Set<UUID> alerted = new HashSet<UUID>();
+    /** Highest alert level already shown per player: 1 advisory, 2 possible sniper, 3 likely sniper. */
+    private final Map<UUID, Integer> alerted = new HashMap<UUID, Integer>();
+    private final GearTimeline gear = new GearTimeline();
+    private long gearMatch = Long.MIN_VALUE;
     private final Set<UUID> historyPending = new HashSet<UUID>();
     private final Map<UUID, HistoryEntry> history = new HashMap<UUID, HistoryEntry>();
     private final Map<UUID, TrackedPlayer> currentPlayers = new HashMap<UUID, TrackedPlayer>();
@@ -67,8 +74,9 @@ public final class SnipeAlertService {
         }
         if (localTeam == 0) return; // Without our team color, do not risk alerting teammates.
         Map<Integer, List<TrackedPlayer>> teams = new HashMap<Integer, List<TrackedPlayer>>();
+        List<TrackedPlayer> enemies = new ArrayList<TrackedPlayer>();
         for (TrackedPlayer player : players) {
-            if (player.getUuid().equals(minecraft.thePlayer.getUniqueID())) continue;
+            if (player.getUuid().equals(localUuid)) continue;
             Integer knownTeam = gameTeams.get(player.getUuid());
             if (knownTeam == null && player.getTeamColor() != 0 && player.getTeamColor() != 0xFFD0D0D0) {
                 knownTeam = player.getTeamColor();
@@ -80,17 +88,65 @@ public final class SnipeAlertService {
                 if (members == null) { members = new ArrayList<TrackedPlayer>(); teams.put(team, members); }
                 members.add(player);
             }
-            if (localTeam != 0 && localTeam == team) continue;
+            if (localTeam != team) enemies.add(player);
+        }
+        Map<UUID, String> teamReasons = config.snipeAlert.teamStats && isFourTeamRoster(teams)
+            ? inspectTeamStats(teams, localTeam) : Collections.<UUID, String>emptyMap();
+        for (TrackedPlayer player : enemies) {
             List<String> reasons = reasons(player);
+            String teamReason = teamReasons.get(player.getUuid());
+            if (teamReason != null) reasons.add(teamReason);
             if (config.snipeAlert.nameHistory) {
                 HistoryEntry cached = history.get(player.getUuid());
                 if (cached != null && System.currentTimeMillis() - cached.checkedAt < NAME_HISTORY_TTL) {
                     if (cached.recentChange) reasons.add("name changed within 3 days");
                 } else requestNameHistory(player.getUuid());
             }
-            notifyOnce(player, reasons);
+            evaluate(player, reasons);
         }
-        if (config.snipeAlert.teamStats && isFourTeamRoster(teams)) inspectTeamStats(teams, localTeam);
+    }
+
+    /**
+     * Records the first time each visible player is seen with chainmail/iron/diamond armor, a sword
+     * upgrade, or a tool. Only runs once the match start time is known, so times are match-relative.
+     */
+    public void observeGear(Minecraft minecraft, EquipmentGameCheck game) {
+        if (gearMatch != game.match()) { gear.clear(); gearMatch = game.match(); }
+        if (!config.snipeAlert.enabled || !config.snipeAlert.gearTiming || !game.isAllowed()
+            || minecraft.theWorld == null || minecraft.thePlayer == null) return;
+        long elapsed = game.elapsedMillis(EquipmentGameCheck.now());
+        if (elapsed < 0L) return;
+        for (EntityPlayer player : minecraft.theWorld.playerEntities) {
+            if (player == minecraft.thePlayer || !player.isEntityAlive() || player.isSpectator()) continue;
+            UUID uuid = player.getUniqueID();
+            gear.observe(uuid, GearTimeline.piece(itemName(player.getHeldItem())), elapsed);
+            // Armor slots 0/1 are boots/leggings; BedWars armor upgrades only replace those two.
+            gear.observe(uuid, GearTimeline.piece(itemName(player.getCurrentArmor(0))), elapsed);
+            gear.observe(uuid, GearTimeline.piece(itemName(player.getCurrentArmor(1))), elapsed);
+        }
+    }
+
+    private static String itemName(ItemStack stack) {
+        if (stack == null || stack.getItem() == null) return null;
+        ResourceLocation name = Item.itemRegistry.getNameForObject(stack.getItem());
+        return name == null ? null : name.toString();
+    }
+
+    /** Appends gear timing and the sniper prediction, then alerts when the level escalates. */
+    private void evaluate(TrackedPlayer player, List<String> reasons) {
+        int otherReasons = reasons.size();
+        int level = reasons.isEmpty() ? 0 : 1;
+        List<String> parts = new ArrayList<String>(reasons);
+        if (config.snipeAlert.gearTiming) {
+            String timing = gear.summary(player.getUuid());
+            int prediction = GearTimeline.prediction(gear.rushScore(player.getUuid()), otherReasons);
+            if (!timing.isEmpty() && (level > 0 || prediction > 0)) parts.add("gear: " + timing);
+            if (prediction > 0) {
+                parts.add(GearTimeline.predictionLabel(prediction));
+                level = prediction + 1;
+            }
+        }
+        notifyLevel(player, parts, level);
     }
 
     private List<String> reasons(TrackedPlayer player) {
@@ -119,10 +175,11 @@ public final class SnipeAlertService {
         return reasons;
     }
 
-    private void inspectTeamStats(Map<Integer, List<TrackedPlayer>> teams, int localTeam) {
+    private static Map<UUID, String> inspectTeamStats(Map<Integer, List<TrackedPlayer>> teams, int localTeam) {
+        Map<UUID, String> result = new HashMap<UUID, String>();
         // BedWars 4v4v4v4 has exactly four tab-list team colors. Require a near-full roster
         // shape to avoid applying the 4s heuristic to duos, trios, or partial /who responses.
-        if (teams.size() != 4) return;
+        if (teams.size() != 4) return result;
         for (Map.Entry<Integer, List<TrackedPlayer>> entry : teams.entrySet()) {
             List<TrackedPlayer> members = entry.getValue();
             if (members.size() < 3 || members.size() > 4) continue;
@@ -135,9 +192,9 @@ public final class SnipeAlertService {
                 if (stars < 8) low++;
                 else if (stars > 8) high = player;
             }
-            if (low >= 2 && high != null) notifyOnce(high,
-                Collections.singletonList("team has " + low + " accounts under 8 stars"));
+            if (low >= 2 && high != null) result.put(high.getUuid(), "team has " + low + " accounts under 8 stars");
         }
+        return result;
     }
 
     private static boolean isFourTeamRoster(Map<Integer, List<TrackedPlayer>> teams) {
@@ -146,9 +203,11 @@ public final class SnipeAlertService {
         return true;
     }
 
-    private void notifyOnce(TrackedPlayer player, List<String> reasons) {
-        if (reasons.isEmpty() || !alerted.add(player.getUuid())) return;
-        String message = player.getName() + " • " + join(reasons);
+    private void notifyLevel(TrackedPlayer player, List<String> parts, int level) {
+        Integer previous = alerted.get(player.getUuid());
+        if (parts.isEmpty() || level <= 0 || previous != null && previous >= level) return;
+        alerted.put(player.getUuid(), level);
+        String message = player.getName() + " • " + join(parts);
         notifications.show("SnipeAlert", message, NotificationType.WARNING, "snipe-alert-" + player.getUuid());
         MyahChat.info("SnipeAlert | " + message);
     }
@@ -164,7 +223,11 @@ public final class SnipeAlertService {
                     history.put(uuid, new HistoryEntry(System.currentTimeMillis(), recent));
                     if (recent && config.snipeAlert.enabled && state == BedWarsGameState.IN_GAME) {
                         TrackedPlayer player = currentPlayers.get(uuid);
-                        if (player != null) notifyOnce(player, Collections.singletonList("name changed within 3 days"));
+                        if (player != null) {
+                            List<String> reasons = reasons(player);
+                            reasons.add("name changed within 3 days");
+                            evaluate(player, reasons);
+                        }
                     }
                 });
             }).exceptionally(failure -> {
@@ -190,13 +253,14 @@ public final class SnipeAlertService {
     public void updateGame(Object currentWorld, BedWarsGameState next) {
         if (world != currentWorld || next == BedWarsGameState.PRE_GAME && state != next) {
             alerted.clear();
+            gear.clear();
             gameTeams.clear();
             localTeam = 0;
         }
         world = currentWorld; state = next;
     }
 
-    public void clear() { alerted.clear(); history.clear(); historyPending.clear(); gameTeams.clear(); localTeam = 0; world = null; state = BedWarsGameState.UNKNOWN; }
+    public void clear() { alerted.clear(); gear.clear(); history.clear(); historyPending.clear(); gameTeams.clear(); localTeam = 0; world = null; state = BedWarsGameState.UNKNOWN; }
 
     private static int teamColor(NetworkPlayerInfo info) {
         if (info == null || info.getPlayerTeam() == null) return 0;

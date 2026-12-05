@@ -815,8 +815,7 @@ public final class AltShopScreen extends MyahScreen {
 
     public enum Shop {
         FERNAN("Fernan.club", "fernan.club", "https://fernan.club/api", "altshop-fernan"),
-        LOCALTS("Localts.store", "localts.store", "https://localts.store/v1", "altshop-localts"),
-        RAVEALTS("Ravealts.com", "ravealts.com", "https://ravealts.com/api", "altshop-ravealts");
+        LOCALTS("Localts.store", "localts.store", "https://localts.store/v1", "altshop-localts");
         private final String displayName;
         private final String domain;
         private final String defaultBaseUrl;

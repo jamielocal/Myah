@@ -77,7 +77,7 @@ public final class UserServiceTest {
         assertEquals("\u00a7b[MVP\u00a7c+\u00a7b] HiddenName (myah_user): hi",
             UserService.replaceRemoteIdentity("\u00a7b[MVP\u00a7c+\u00a7b] HiddenName (myah_user): hi", "RealName", profile));
         UserService.PresenceProfile staff = UserService.visibleProfiles("{\"users\":[{\"minecraftName\":\"StaffName\",\"displayName\":\"StaffName\",\"rank\":\"STAFF\",\"stars\":0,\"username\":\"staff_user\"}]}").get("staffname");
-        assertEquals("\u00a7c[\u00a7eá‹ž\u00a7c] StaffName (staff_user): hi",
+        assertEquals("\u00a7c[\u00a7eዞ\u00a7c] StaffName (staff_user): hi",
             UserService.replaceRemoteIdentity("[ADMIN] StaffName: hi", "StaffName", staff));
         UserService.PresenceProfile custom = UserService.visibleProfiles("{\"users\":[{\"minecraftName\":\"CustomName\",\"displayName\":\"\",\"rank\":\"MYAH-DEV\",\"stars\":0,\"username\":\"myah_user\"}]}").get("customname");
         assertEquals("MYAH-DEV", custom.rank);
@@ -118,5 +118,13 @@ public final class UserServiceTest {
         assertEquals(1, UserService.ircMessages(body).size());
         assertEquals(7L, UserService.ircMessages(body).get(0).uid);
         assertTrue(!UserService.parseIrcBatch("broken", 0L).valid);
+    }
+
+    @Test
+    public void acceptsOnlyHexVerificationChallenges() {
+        org.junit.Assert.assertTrue(UserService.validServerId("0123456789abcdef0123456789abcdef"));
+        org.junit.Assert.assertFalse(UserService.validServerId("short"));
+        org.junit.Assert.assertFalse(UserService.validServerId("0123456789abcdef0123456789abcdeZ"));
+        org.junit.Assert.assertFalse(UserService.validServerId(null));
     }
 }

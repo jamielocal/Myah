@@ -84,7 +84,7 @@ public final class BuiltinAccountScript {
     private static final int PROTOCOL_VERSION = 47; // 1.8.9
     private static final int CONNECT_TIMEOUT = 15000;
     private static final int READ_TIMEOUT = 20000;
-    private static final String BUNDLED_PROXY_URL = "https://nuqe.lol/proxies.txt";
+    private static final String BUNDLED_PROXY_URL = dev.myah.config.MyahConfig.BUILTIN_PROXY_LIST_URL;
     private static final long PROXY_REUSE_DELAY_MS = TimeUnit.MINUTES.toMillis(10);
     // ponytail: global cooldown map; use a bounded concurrent cache only if proxy lists become large.
     private static final Map<String, Long> PROXY_LAST_USED = new HashMap<String, Long>();

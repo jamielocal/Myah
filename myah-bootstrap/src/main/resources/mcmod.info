@@ -1,0 +1,9 @@
+[{
+  "modid": "myahbootstrap",
+  "name": "Myah Bootstrap",
+  "description": "Downloads, extracts and runs the latest Myah Launcher.",
+  "version": "${version}",
+  "mcversion": "1.8.9",
+  "url": "https://github.com/jamielocal/Myah",
+  "authorList": ["Myah"]
+}]

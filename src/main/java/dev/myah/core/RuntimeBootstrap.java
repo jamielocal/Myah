@@ -58,6 +58,13 @@ public final class RuntimeBootstrap {
             if ("net.minecraft.launchwrapper.LaunchClassLoader".equals(type.getName())) {
                 return true;
             }
+            if (type.getName().startsWith("com.moonsworth.lunar.ichor.")
+                && java.net.URLClassLoader.class.isAssignableFrom(type)) return true;
+            if (java.net.URLClassLoader.class.isAssignableFrom(type)) {
+                for (Class<?> contract : type.getInterfaces()) {
+                    if (contract.getName().startsWith("com.moonsworth.lunar.ichor.api.")) return true;
+                }
+            }
         }
         return false;
     }

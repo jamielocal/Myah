@@ -113,4 +113,28 @@ public final class LocalDisplayFakerTest {
         config.fakers.fakeRank = rank;
         return config;
     }
+
+    @Test
+    public void pinsYoutubeStaffAndCustomRanksAboveServerTeams() {
+        org.junit.Assert.assertTrue(LocalDisplayFaker.pinsToTop("YOUTUBE"));
+        org.junit.Assert.assertTrue(LocalDisplayFaker.pinsToTop("STAFF"));
+        org.junit.Assert.assertTrue(LocalDisplayFaker.pinsToTop(MyahConfig.FAKE_RANK_CUSTOM));
+        org.junit.Assert.assertFalse(LocalDisplayFaker.pinsToTop("MVP++"));
+        for (String serverTeam : new String[] {"!", "0000ADMIN", "a1YOUTUBE", "AMVP++", "zzNON", "#1"}) {
+            org.junit.Assert.assertTrue(serverTeam, LocalDisplayFaker.TOP_TAB_TEAM.compareTo(serverTeam) < 0);
+        }
+    }
+
+    @Test
+    public void pinsOtherUsersPublishedYoutubeStaffAndCustomRanks() {
+        assertTrue(LocalDisplayFaker.pinsRankToTop("YOUTUBE"));
+        assertTrue(LocalDisplayFaker.pinsRankToTop("STAFF"));
+        assertTrue(LocalDisplayFaker.pinsRankToTop("MyRank+"));
+        assertFalse(LocalDisplayFaker.pinsRankToTop("MVP+"));
+        assertFalse(LocalDisplayFaker.pinsRankToTop(""));
+        assertFalse(LocalDisplayFaker.pinsRankToTop(null));
+        // Our own pinned entry comes first, then pinned myah users, then every server team.
+        assertTrue(LocalDisplayFaker.TOP_TAB_TEAM.compareTo(LocalDisplayFaker.REMOTE_TOP_TAB_TEAM + "aaa") < 0);
+        assertTrue((LocalDisplayFaker.REMOTE_TOP_TAB_TEAM + "zzzzzzzzzzzzzzzz").compareTo("!") < 0);
+    }
 }
