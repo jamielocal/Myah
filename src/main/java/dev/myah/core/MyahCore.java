@@ -191,7 +191,7 @@ public final class MyahCore {
         });
         debugScenarios = new DebugScenarioService(players, notifications, games);
         music = new MusicService(config.get(), executor);
-        cosmetics = new CosmeticsService(minecraftConfigDirectory, config.get(), executor);
+        cosmetics = new CosmeticsService(minecraftConfigDirectory, config.get(), executor, config);
         updates = new UpdateService(config.get(), http, notifications, executor, minecraftConfigDirectory);
         discord = new DiscordRpcService(config.get(), executor, notifications);
         partyAutomation = new PartyAutomationService(config.get(), users);
@@ -234,6 +234,7 @@ public final class MyahCore {
         register(new CommandMyah());
         register(new CommandPlayer());
         register(new CommandCmdLog());
+        register(new dev.myah.command.CommandShoutMessage());
         for (String alias : Arrays.asList("stats", "ref", "bind", "4v", "3v", "2v", "1v")) {
             register(new CommandMyah(alias));
         }

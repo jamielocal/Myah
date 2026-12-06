@@ -31,7 +31,10 @@ public final class StatsOverlayRendererTest {
 
         assertEquals("MinecraftName", StatsOverlayRenderer.myahName(player, "MinecraftName", false));
         assertEquals("HiddenName", StatsOverlayRenderer.myahName(player, "MinecraftName", true));
+        assertEquals("HiddenName (myah_user)", StatsOverlayRenderer.myahName(player, "MinecraftName", true, true));
         assertEquals("100", StatsOverlayRenderer.myahStars(player, null, true));
+        player.setMyahProfile("", "", "myah_user", 0);
+        assertEquals("MinecraftName (myah_user)", StatsOverlayRenderer.myahName(player, "MinecraftName", true, true));
         assertEquals("Nick", StatsOverlayRenderer.nickValue(PlayerStatsResult.unavailable(player.getUuid(), "MinecraftName", "MISSING").asNicked()));
     }
 

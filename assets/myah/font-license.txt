@@ -1,0 +1,6 @@
+Quicksand is licensed under the SIL Open Font License, Version 1.1.
+The verified cached font is obtained from the Quicksand project by Andrew Paglinawan.
+License text: https://openfontlicense.org/open-font-license-official-text/
+
+Inter is bundled in assets/myah/fonts and is licensed under the SIL Open Font License, Version 1.1.
+Copyright (c) 2016 The Inter Project Authors (https://github.com/rsms/inter). Full text: fonts/Inter-LICENSE.txt

@@ -112,7 +112,7 @@ public final class PlayerTracker {
         gameRosterActive = true;
         awaitingWhoResponse = true;
         rosterGeneration++;
-        minecraft.thePlayer.sendChatMessage("/who");
+        dev.myah.chat.LocalChatQueue.send("/who", 10000L);
         MyahLog.debug("Requested /who for the game overlay roster");
     }
 

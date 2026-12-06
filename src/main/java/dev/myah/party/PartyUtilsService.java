@@ -88,12 +88,13 @@ public final class PartyUtilsService {
         return true;
     }
 
-    private void sendParty(String message) { send(dev.myah.chat.PartyMessage.command(message)); }
+    /** Status for the local player only; this must never become a /pc packet. */
+    private void sendParty(String message) { dev.myah.chat.LocalChatQueue.local(dev.myah.chat.PartyMessage.local(message)); }
 
     private void send(String message) {
         Minecraft.getMinecraft().addScheduledTask(() -> {
             Minecraft minecraft = Minecraft.getMinecraft();
-            if (minecraft.thePlayer != null && onHypixel()) minecraft.thePlayer.sendChatMessage(message);
+            if (minecraft.thePlayer != null && onHypixel()) dev.myah.chat.LocalChatQueue.send(message, 10000L);
         });
     }
 

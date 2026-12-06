@@ -16,11 +16,23 @@ public final class AlertPartyNotifierTest {
         config.automation.partyOnAnticheat = false; assertFalse(notifier.enabled("AntiCheat"));
     }
 
-    @Test public void everyNotifierCategoryUsesTheSameMyahPrefix() {
+    @Test public void everyNotifierCategoryUsesTheSameMyahPrefixLocally() {
         for (String category : new String[]{"ItemAlerts", "ArmorAlerts", "AntiCheat", "Trap", "Bed timer", "Stats"}) {
-            assertEquals("/pc [Myah] : Message", AlertPartyNotifier.command(category, "Message"));
+            String text = AlertPartyNotifier.local(category, "Message");
+            assertTrue(text.endsWith("Message"));
+            assertTrue(text.contains("Myah"));
         }
-        assertEquals("/pc [Myah] : Bed Gone! in 3m", dev.myah.chat.PartyMessage.command("Bed Gone! in 3m"));
+        assertTrue(dev.myah.chat.PartyMessage.local("Bed Gone! in 3m").endsWith("Bed Gone! in 3m"));
+    }
+
+    @Test public void notificationsNeverBecomeAChatPacket() {
+        // The regression this guards: alerts were formatted as "/pc ..." and pushed through
+        // LocalChatQueue.send, which calls sendChatMessage and so reached the server.
+        for (String category : new String[]{"ItemAlerts", "ArmorAlerts", "AntiCheat", "Trap", "Bed timer", "Stats"}) {
+            String text = AlertPartyNotifier.local(category, "Message");
+            assertFalse("alert must not be a command: " + text, text.startsWith("/"));
+            assertFalse("alert must not be party chat: " + text, text.contains("/pc "));
+        }
     }
 
     @Test public void requiresMasterSwitchAndRespectsCategorySwitches() {
@@ -41,9 +53,9 @@ public final class AlertPartyNotifierTest {
     }
 
     @Test public void sendsPlainPartyTextWithinTheVanillaLimit() {
-        assertEquals("/pc [Myah] : Alex has a Pearl", AlertPartyNotifier.command("ItemAlerts", "\u00a7cAlex\u00a7r has a Pearl"));
+        assertEquals("/pc [Myah] : Alex has a Pearl", dev.myah.chat.PartyMessage.command("\u00a7cAlex\u00a7r has a Pearl"));
         String longText = String.join("", java.util.Collections.nCopies(150, "x"));
-        String command = AlertPartyNotifier.command("AntiCheat", longText + "\n/other");
+        String command = dev.myah.chat.PartyMessage.command(longText + "\n/other");
         assertEquals(100, command.length());
         assertTrue(command.endsWith("..."));
         assertFalse(command.contains("\n"));

@@ -156,6 +156,10 @@ public final class SnipeAlertService {
             reasons.add(String.format(Locale.ROOT, "FKDR %.1f", player.getStats().getFkdr()));
         }
         if (config.snipeAlert.nick && player.getStats() != null && player.getStats().isNicked()) reasons.add("nicked");
+        if (config.snipeAlert.freshAccounts) {
+            String fresh = FreshAccountRule.reason(player.getStats());
+            if (fresh != null) reasons.add(fresh);
+        }
         if (config.snipeAlert.tags && !player.getFlags().isEmpty()) {
             for (dev.myah.api.flags.PlayerFlag flag : player.getFlags()) {
                 String tag = flag.getTag() == null ? "" : flag.getTag().trim();

@@ -127,4 +127,53 @@ public final class UserServiceTest {
         org.junit.Assert.assertFalse(UserService.validServerId("0123456789abcdef0123456789abcdeZ"));
         org.junit.Assert.assertFalse(UserService.validServerId(null));
     }
+
+    @Test
+    public void rotatesThroughLargeLobbiesSoEveryPlayerIsLookedUp() {
+        java.util.List<String> names = new java.util.ArrayList<String>();
+        for (int index = 0; index < 200; index++) names.add("Player" + index);
+        java.util.Set<String> seen = new java.util.HashSet<String>();
+        int cursor = 0;
+        for (int page = 0; page < 3; page++) {
+            java.util.List<String> batch = UserService.rotatingBatch(names, cursor, UserService.LOOKUP_BATCH);
+            assertEquals(UserService.LOOKUP_BATCH, batch.size());
+            seen.addAll(batch);
+            cursor = (cursor + UserService.LOOKUP_BATCH) % names.size();
+        }
+        assertEquals(200, seen.size());
+        assertEquals(java.util.Arrays.asList("A", "B"), UserService.rotatingBatch(java.util.Arrays.asList("A", "B"), 7, 80));
+    }
+
+    @Test
+    public void keepsProfilesFromEarlierPagesAndDropsPlayersWhoLeft() {
+        java.util.Map<String, UserService.PresenceProfile> first = UserService.visibleProfiles(
+            "{\"users\":[{\"minecraftName\":\"Kept\",\"displayName\":\"\",\"rank\":\"YOUTUBE\",\"stars\":0,\"username\":\"kept_user\"},"
+            + "{\"minecraftName\":\"Gone\",\"displayName\":\"\",\"rank\":\"\",\"stars\":0,\"username\":\"gone_user\"},"
+            + "{\"minecraftName\":\"Stopped\",\"displayName\":\"\",\"rank\":\"\",\"stars\":0,\"username\":\"stopped_user\"}]}");
+        java.util.Map<String, UserService.PresenceProfile> second = UserService.visibleProfiles(
+            "{\"users\":[{\"minecraftName\":\"Fresh\",\"displayName\":\"Nick\",\"rank\":\"MVP+\",\"stars\":0,\"username\":\"fresh_user\"}]}");
+        java.util.Map<String, UserService.PresenceProfile> merged = UserService.mergeProfiles(first,
+            java.util.Arrays.asList("Fresh", "Stopped"), second,
+            new java.util.HashSet<String>(java.util.Arrays.asList("kept", "fresh", "stopped")));
+        assertEquals(new java.util.HashSet<String>(java.util.Arrays.asList("kept", "fresh")), merged.keySet());
+        assertEquals("YOUTUBE", merged.get("kept").getRank());
+    }
+
+    @Test
+    public void showsFakedRankNickAndMyahUsernameOnSenderAndMentions() {
+        UserService.PresenceProfile jamie = UserService.visibleProfiles(
+            "{\"users\":[{\"minecraftName\":\"Jamie\",\"displayName\":\"\",\"rank\":\"YOUTUBE\",\"stars\":0,\"username\":\"jamie\"}]}").get("jamie");
+        String youtube = "\u00a7c[\u00a7fYOUTUBE\u00a7c] ";
+        assertEquals(youtube + "Jamie (jamie): hi Jamie",
+            UserService.replaceRemoteIdentity("[MVP+] Jamie: hi Jamie", "Jamie", jamie));
+        assertEquals("Friend > " + youtube + "Jamie (jamie) joined.",
+            UserService.replaceRemoteIdentity("Friend > Jamie joined.", "Jamie", jamie));
+        UserService.PresenceProfile nick = UserService.visibleProfiles("{\"users\":[{\"minecraftName\":\"notmynick\",\"displayName\":\"Jamie\",\"rank\":\"YOUTUBE\",\"stars\":0,\"username\":\"jamie\"}]}").get("notmynick");
+        assertEquals("SomeoneElse: Hello Jamie", UserService.replaceRemoteIdentity("SomeoneElse: Hello notmynick", "notmynick", nick));
+        assertEquals("Bob\u00a77:\u00a7f hey Jamie!", UserService.replaceRemoteIdentity("Bob\u00a77:\u00a7f hey notmynick!", "notmynick", nick));
+        UserService.PresenceProfile hidden = UserService.visibleProfiles(
+            "{\"users\":[{\"minecraftName\":\"Jamie\",\"displayName\":\"Ghost\",\"rank\":\"Owner\",\"stars\":0,\"username\":\"jamie\"}]}").get("jamie");
+        assertEquals("\u00a7d[Owner\u00a7d] Ghost (jamie): yo", UserService.replaceRemoteIdentity("Jamie: yo", "Jamie", hidden));
+        assertEquals("\u00a7d[Owner\u00a7d] Ghost: yo", UserService.replaceRemoteIdentity("Jamie: yo", "Jamie", hidden, false));
+    }
 }

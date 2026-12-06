@@ -1,0 +1,8 @@
+Material Icons / Material Symbols
+Copyright Google LLC
+Licensed under the Apache License, Version 2.0
+https://www.apache.org/licenses/LICENSE-2.0
+
+textures/gui/arrow_back.png is the "arrow_back" rounded icon, recoloured white so the
+ClickGUI can tint it at draw time. No other modification was made.
+Source: https://github.com/google/material-design-icons

@@ -159,6 +159,8 @@ public final class ClickGuiCatalog {
             value -> { config.snipeAlert.teamStats = value; save(); }));
         snipeAlert.add(new BooleanSettingComponent(fonts, "Gear timing", () -> config.snipeAlert.gearTiming,
             value -> { config.snipeAlert.gearTiming = value; save(); }));
+        snipeAlert.add(new BooleanSettingComponent(fonts, "Fresh accounts", () -> config.snipeAlert.freshAccounts,
+            value -> { config.snipeAlert.freshAccounts = value; save(); }));
         modules.add(snipeAlert);
 
         ModuleComponent itemAlerts = module("item-alerts", ClickGuiCategory.GAME, "ItemAlerts",

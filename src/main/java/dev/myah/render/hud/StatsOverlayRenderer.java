@@ -625,7 +625,7 @@ public final class StatsOverlayRenderer {
 
     private String value(String column, TrackedPlayer player) {
         PlayerStatsResult stats = overrides.stats(player);
-        if ("IGN".equalsIgnoreCase(column)) return myahName(player, overrides.name(player), config.users.viewOtherUsers);
+        if ("IGN".equalsIgnoreCase(column)) return myahName(player, overrides.name(player), config.users.viewOtherUsers, config.users.showUsernames);
         if ("Nick".equalsIgnoreCase(column)) return nickValue(stats);
         if ("Stars".equalsIgnoreCase(column)) return myahStars(player, stats, config.users.viewOtherUsers);
         if ("FKDR".equalsIgnoreCase(column)) return ratio(stats, stats == null ? 0D : stats.getFkdr());
@@ -670,7 +670,14 @@ public final class StatsOverlayRenderer {
     }
 
     static String myahName(TrackedPlayer player, String fallback, boolean viewOtherUsers) {
-        return !viewOtherUsers || !player.isMyahUser() || player.getMyahDisplayName().isEmpty() ? fallback : player.getMyahDisplayName();
+        return myahName(player, fallback, viewOtherUsers, false);
+    }
+
+    /** NickHide name when published, followed by "(myah username)" unless usernames are hidden. */
+    static String myahName(TrackedPlayer player, String fallback, boolean viewOtherUsers, boolean showUsername) {
+        if (!viewOtherUsers || !player.isMyahUser()) return fallback;
+        String name = player.getMyahDisplayName().isEmpty() ? fallback : player.getMyahDisplayName();
+        return showUsername && !player.getMyahUsername().isEmpty() ? name + " (" + player.getMyahUsername() + ")" : name;
     }
 
     static String myahStars(TrackedPlayer player, PlayerStatsResult stats, boolean viewOtherUsers) {

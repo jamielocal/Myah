@@ -170,7 +170,8 @@ public final class LunarEventBridge implements ClassFileTransformer {
                 FMLCommonHandler.instance().bus().post(new TickEvent.ClientTickEvent(TickEvent.Phase.END));
                 if (++tickCount % 20 == 0) System.setProperty("myah.lunar.ticks", Long.toString(tickCount));
             } else if ("overlayPre".equals(event) || "overlayPost".equals(event)) {
-                RenderGameOverlayEvent parent = new RenderGameOverlayEvent((Float) arguments[0], new ScaledResolution(Minecraft.getMinecraft()));
+                // Lunar fires this every frame, so avoid allocating a ScaledResolution per frame.
+                RenderGameOverlayEvent parent = overlayParent((Float) arguments[0]);
                 MinecraftForge.EVENT_BUS.post("overlayPre".equals(event)
                     ? new RenderGameOverlayEvent.Pre(parent, RenderGameOverlayEvent.ElementType.ALL)
                     : new RenderGameOverlayEvent.Post(parent, RenderGameOverlayEvent.ElementType.ALL));
@@ -179,7 +180,7 @@ public final class LunarEventBridge implements ClassFileTransformer {
                 Minecraft minecraft = Minecraft.getMinecraft();
                 if (minecraft.currentScreen != null) {
                     System.setProperty("myah.lunar.screen", minecraft.currentScreen.getClass().getName());
-                    ScaledResolution screen = new ScaledResolution(minecraft);
+                    ScaledResolution screen = scaledResolution(minecraft);
                     int x = Mouse.getX() * screen.getScaledWidth() / minecraft.displayWidth;
                     int y = screen.getScaledHeight() - Mouse.getY() * screen.getScaledHeight() / minecraft.displayHeight - 1;
                     MinecraftForge.EVENT_BUS.post(new GuiScreenEvent.DrawScreenEvent.Post(minecraft.currentScreen, x, y, (Float) arguments[0]));
@@ -240,6 +241,32 @@ public final class LunarEventBridge implements ClassFileTransformer {
             MyahLog.info("Lunar event bridge disabled after " + failure.getClass().getSimpleName() + " in " + event);
         }
         return "chat".equals(event) ? arguments[0] : null;
+    }
+
+    // Cached per-frame wrappers: lunar calls these hooks once per rendered frame, so reusing
+    // them keeps the hot path allocation-free when the resolution has not changed.
+    private static ScaledResolution cachedScaled;
+    private static RenderGameOverlayEvent cachedOverlayParent;
+    private static float cachedOverlayPartial;
+
+    private static ScaledResolution scaledResolution(Minecraft minecraft) {
+        if (cachedScaled == null
+            || cachedScaled.getScaledWidth() != minecraft.displayWidth / Math.max(1, minecraft.gameSettings.guiScale)
+            || cachedScaled.getScaledHeight() != minecraft.displayHeight / Math.max(1, minecraft.gameSettings.guiScale)) {
+            cachedScaled = new ScaledResolution(minecraft);
+        }
+        return cachedScaled;
+    }
+
+    private static RenderGameOverlayEvent overlayParent(float partialTicks) {
+        if (cachedOverlayParent == null || cachedScaled == null) {
+            cachedOverlayParent = new RenderGameOverlayEvent(partialTicks, scaledResolution(Minecraft.getMinecraft()));
+            cachedOverlayPartial = partialTicks;
+        } else if (cachedOverlayPartial != partialTicks) {
+            cachedOverlayParent = new RenderGameOverlayEvent(partialTicks, cachedScaled);
+            cachedOverlayPartial = partialTicks;
+        }
+        return cachedOverlayParent;
     }
 
     private static void frame() {

@@ -136,7 +136,7 @@ public final class PartyAutomationService {
         Minecraft.getMinecraft().addScheduledTask(new Runnable() {
             @Override public void run() {
                 Minecraft minecraft = Minecraft.getMinecraft();
-                if (minecraft.thePlayer != null) minecraft.thePlayer.sendChatMessage(command);
+                if (minecraft.thePlayer != null) dev.myah.chat.LocalChatQueue.send(command);
             }
         });
         return true;

@@ -91,7 +91,7 @@ public final class CommandMyah extends CommandBase {
 
     private static void queue(String game) {
         Minecraft minecraft = Minecraft.getMinecraft();
-        if (minecraft.thePlayer != null) minecraft.thePlayer.sendChatMessage("/play " + game);
+        if (minecraft.thePlayer != null) dev.myah.chat.LocalChatQueue.send("/play " + game, 10000L);
     }
 
     private void bind(String[] args) {

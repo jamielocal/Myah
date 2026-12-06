@@ -65,6 +65,31 @@ final class LunarRuntimeProbe {
         return report.toString();
     }
 
+    /** Lists loaded type names matching a caller-supplied case-insensitive substring. Read-only. */
+    static String names(Class<?>[] classes, String needle) {
+        String wanted = needle.toLowerCase(java.util.Locale.ROOT);
+        java.util.TreeSet<String> matches = new java.util.TreeSet<String>();
+        java.util.Map<String, Integer> packages = new java.util.TreeMap<String, Integer>();
+        for (Class<?> type : classes) {
+            String name = type.getName();
+            if (name.toLowerCase(java.util.Locale.ROOT).indexOf(wanted) < 0) continue;
+            matches.add(name);
+            int end = name.lastIndexOf('.');
+            String owner = end < 0 ? "(default)" : name.substring(0, end);
+            Integer count = packages.get(owner);
+            packages.put(owner, count == null ? 1 : count + 1);
+        }
+        StringBuilder out = new StringBuilder("Loaded types matching '").append(needle).append("': ")
+            .append(matches.size()).append('\n');
+        out.append("Packages:\n");
+        for (java.util.Map.Entry<String, Integer> entry : packages.entrySet()) {
+            out.append("  ").append(entry.getKey()).append("  (").append(entry.getValue()).append(")\n");
+        }
+        out.append("Types:\n");
+        for (String name : matches) out.append("  ").append(name).append('\n');
+        return out.toString();
+    }
+
     static Class<?> find(Class<?>[] classes, String name) {
         for (Class<?> type : classes) if (name.equals(type.getName())) return type;
         return null;

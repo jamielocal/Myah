@@ -1,0 +1,17 @@
+[
+  {
+    "modid": "myah",
+    "name": "myah",
+    "description": "A modern BedWars companion for Minecraft 1.8.9.",
+    "version": "261204-main (beta)",
+    "mcversion": "1.8.9",
+    "url": "https://github.com/jamielocal/Myah",
+    "updateUrl": "",
+    "authorList": ["myah contributors"],
+    "credits": "Quicksand font: The Quicksand Project",
+    "logoFile": "",
+    "screenshots": [],
+    "dependencies": []
+  }
+]
+

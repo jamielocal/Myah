@@ -30,6 +30,8 @@ ModLynx*/
 .agents/
 myah-stats/
 myah-urchin/
+tools/
+pt/
 examples/
 gradle/
 build/
@@ -42,3 +44,5 @@ docs/
 proxies.json
 logs/
 run/
+/default
+/.lunar-launch

@@ -119,6 +119,12 @@ public final class MyahConfig {
         public String wingColor = "B8A4E8";
         public float wingScale = 1F;
         public float wingSpeed = 1F;
+        /** Local-only Lunar cosmetic unlocker. Never touches the network or the account. */
+        public boolean unlockAll;
+        public java.util.List<Integer> unlockedIds = new java.util.ArrayList<Integer>();
+        public java.util.Map<String, Integer> equippedBySlot = new java.util.LinkedHashMap<String, Integer>();
+        /** Draws Lunar-locked cosmetics in Myah's renderer when Lunar refuses them. */
+        public boolean renderLockedLocally = true;
 
         public void normalize() {
             if (!CapeCatalog.SOURCES.contains(capeSource)) { capeSource = "Account"; }
@@ -136,6 +142,8 @@ public final class MyahConfig {
             wingColor = normalizedColor(wingColor, "B8A4E8");
             wingScale = finiteClamp(wingScale, .5F, 1.5F, 1F);
             wingSpeed = finiteClamp(wingSpeed, 0F, 2F, 1F);
+            if (unlockedIds == null) { unlockedIds = new java.util.ArrayList<Integer>(); }
+            if (equippedBySlot == null) { equippedBySlot = new java.util.LinkedHashMap<String, Integer>(); }
         }
 
         private static String normalizedColor(String value, String fallback) {
@@ -306,6 +314,8 @@ public final class MyahConfig {
         public boolean teamStats = true;
         /** Track how fast enemies get chainmail/swords/tools and fold it into a sniper prediction. */
         public boolean gearTiming = true;
+        /** Flag accounts whose stats are all 0.00, or that have a 0.00 FKDR/WLR. */
+        public boolean freshAccounts = true;
         public double fkdrThreshold = 5D;
     }
 
@@ -376,6 +386,8 @@ public final class MyahConfig {
     }
 
     public static final class Automation {
+        /** Saved message for /sm, sent as /shout. */
+        public String shoutMessage = "";
         public boolean autoGg;
         public boolean autoGl;
         public boolean partyNotifier;
@@ -540,6 +552,7 @@ public final class MyahConfig {
         musicHud.scale = finiteClamp(musicHud.scale, .7F, 1.5F, 1F);
         musicHud.opacity = clamp(musicHud.opacity, 90, 240);
         musicHud.theme = normalizedMediaMode(musicHud.theme);
+        automation.shoutMessage = dev.myah.command.CommandShoutMessage.normalize(automation.shoutMessage);
         users.mode = USER_MODE_ACCOUNT.equalsIgnoreCase(users.mode) ? USER_MODE_ACCOUNT
             : USER_MODE_GUEST.equalsIgnoreCase(users.mode) ? USER_MODE_GUEST : "";
         users.username = users.username != null && users.username.matches("[A-Za-z0-9_]{3,16}") ? users.username : "";

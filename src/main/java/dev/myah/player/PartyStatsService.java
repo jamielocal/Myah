@@ -53,7 +53,7 @@ public final class PartyStatsService {
         partyListSeen = false;
         expectedMembers = -1;
         partyMembers.clear();
-        minecraft.thePlayer.sendChatMessage("/p list");
+        dev.myah.chat.LocalChatQueue.send("/p list", 5000L);
         executor.scheduler().schedule(new Runnable() {
             @Override public void run() {
                 Minecraft.getMinecraft().addScheduledTask(new Runnable() {
@@ -174,7 +174,8 @@ public final class PartyStatsService {
                     @Override public void run() {
                         Minecraft minecraft = Minecraft.getMinecraft();
                         if (minecraft.thePlayer != null && config.automation.partyNotifier)
-                            minecraft.thePlayer.sendChatMessage(dev.myah.chat.PartyMessage.command(message));
+                            dev.myah.chat.LocalChatQueue.send(dev.myah.chat.PartyMessage.command(message),
+                                () -> config.automation.partyNotifier, 15000L);
                     }
                 });
             }

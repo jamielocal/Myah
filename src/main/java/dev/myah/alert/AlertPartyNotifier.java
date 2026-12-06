@@ -19,7 +19,7 @@ public final class AlertPartyNotifier {
 
     public void enqueue(String category, String message) {
         if (!enabled(category) || equipmentCategory(category) && !equipmentAllowed || world == null || queue.size() >= 32) return;
-        String text = command(category, message);
+        String text = dev.myah.chat.PartyMessage.local(message);
         for (Pending value : queue) if (value.text.equals(text)) return;
         queue.addLast(new Pending(category, text, System.currentTimeMillis()));
     }
@@ -33,8 +33,9 @@ public final class AlertPartyNotifier {
             Pending value = queue.peekFirst();
             if (!enabled(value.category) || now - value.created > 15000L) { queue.removeFirst(); continue; }
             if (now < nextSend) return;
+            if (!enabled(value.category)) { queue.removeFirst(); continue; }
             queue.removeFirst();
-            minecraft.thePlayer.sendChatMessage(value.text);
+            dev.myah.chat.LocalChatQueue.local(value.text);
             nextSend = now + 1500L;
             return;
         }
@@ -57,8 +58,9 @@ public final class AlertPartyNotifier {
         return "AntiCheat".equals(category) && config.automation.partyOnAnticheat && config.detection.anticheat;
     }
 
-    static String command(String category, String message) {
-        return dev.myah.chat.PartyMessage.command(message);
+    /** Category-independent local wording; kept for tests so every category stays consistent. */
+    static String local(String category, String message) {
+        return dev.myah.chat.PartyMessage.local(message);
     }
 
     public void reset() { queue.clear(); world = null; nextSend = 0L; equipmentAllowed = false; equipmentMatch = Long.MIN_VALUE; }

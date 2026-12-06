@@ -41,6 +41,31 @@ public final class RuntimeAgent {
             System.setProperty("myah.lunar.guiRequest", "ready");
             return;
         }
+        if (argument != null && argument.startsWith("myah:lunar-cosmetics:")) {
+            String request = argument.substring("myah:lunar-cosmetics:".length());
+            String id = request.substring(0, 36);
+            if (!java.util.UUID.fromString(id).toString().equals(id)) {
+                throw new IllegalArgumentException("Invalid Lunar cosmetics request");
+            }
+            boolean enable = request.endsWith(":on");
+            System.clearProperty(LunarRuntimeProbe.REPORT_PROPERTY);
+            System.setProperty(LunarRuntimeProbe.REPORT_PROPERTY, id + "\n" + LunarCosmeticsProbe.run(instrumentation, enable));
+            return;
+        }
+        if (argument != null && argument.startsWith(LunarRuntimeProbe.ARGUMENT + ":names:")) {
+            String request = argument.substring((LunarRuntimeProbe.ARGUMENT + ":names:").length());
+            int separator = request.indexOf(':');
+            if (separator != 36) throw new IllegalArgumentException("Invalid Lunar name request");
+            String id = request.substring(0, separator);
+            if (!java.util.UUID.fromString(id).toString().equals(id)) {
+                throw new IllegalArgumentException("Invalid Lunar name request");
+            }
+            String needle = request.substring(separator + 1);
+            System.clearProperty(LunarRuntimeProbe.REPORT_PROPERTY);
+            System.setProperty(LunarRuntimeProbe.REPORT_PROPERTY, id + "\n"
+                + LunarRuntimeProbe.names(instrumentation.getAllLoadedClasses(), needle));
+            return;
+        }
         if (argument != null && argument.startsWith(LunarRuntimeProbe.ARGUMENT + ":")) {
             String request = argument.substring(LunarRuntimeProbe.ARGUMENT.length() + 1);
             if (!java.util.UUID.fromString(request).toString().equals(request)) {
