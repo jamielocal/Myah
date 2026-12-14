@@ -56,13 +56,16 @@ The release jar is written to `build/libs/`.
 
 ### Signed bootstrap and launcher
 
-Use the [current bootstrap jar](https://myah.novoline.lol/v1/update/bootstrap/download) in a
-Forge 1.8.9 mods folder, or download the [complete launcher ZIP](https://myah.novoline.lol/v1/update/launcher/download)
+Use the [current bootstrap jar](https://github.com/jamielocal/Myah/releases/latest/download/myah-bootstrap-1.8.9-261213.jar) in a
+Forge 1.8.9 mods folder, or download the [complete launcher ZIP](https://github.com/jamielocal/Myah/releases/latest/download/Myah.Launcher.zip)
 and keep its entire extracted folder together. The bootstrap verifies the pinned ML-DSA-65
 archive signature over hybrid TLS before extracting, then checks the signed file list for the
 executable, Java runtime, native loader, runtime agent and both mod artifacts. It installs into
 separate version folders under `%LOCALAPPDATA%/myah/versions/` and can fall back only to a verified
 cached installation. Legacy unsigned installations are preserved and are not launched.
+Once Forge finishes loading, the bootstrap automatically starts the verified launcher for that
+Minecraft process, which loads Myah. Use a current Java 8 runtime; Java 8u51 rejects the bundled
+crypto provider's signer and cannot download the launcher (Java 8u504 is verified).
 
 Run `Myah Launcher.exe --verify` to check an app image without attaching to Minecraft. Custom
 `--mod` files outside the signed image require a `<mod filename>.manifest.json` sidecar signed
