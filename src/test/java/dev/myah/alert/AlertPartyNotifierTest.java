@@ -5,6 +5,42 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public final class AlertPartyNotifierTest {
+    @Test public void enabledEquipmentAlertEnqueuesAPartyCommandInsteadOfLocalChat() {
+        dev.myah.chat.LocalChatQueue.clear();
+        try {
+            MyahConfig config = new MyahConfig();
+            config.automation.partyNotifier = true;
+            AlertPartyNotifier notifier = new AlertPartyNotifier(config);
+            Object world = new Object();
+            EquipmentGameCheck game = new EquipmentGameCheck();
+            game.update(world, dev.myah.bedwars.BedWarsGameState.IN_GAME, true, false);
+            notifier.tick(world, true, game);
+            notifier.enqueue("ItemAlerts", "Alex has a Pearl");
+            notifier.tick(world, true, game);
+            assertEquals(1, dev.myah.chat.LocalChatQueue.size());
+            // The outgoing queue deduplicates identical commands, proving the exact queued text.
+            dev.myah.chat.LocalChatQueue.send("/pc [Myah] : Alex has a Pearl");
+            assertEquals(1, dev.myah.chat.LocalChatQueue.size());
+        } finally { dev.myah.chat.LocalChatQueue.clear(); }
+    }
+
+    @Test public void leavingAMatchDropsEquipmentAlertsBeforeTheyReachChat() {
+        dev.myah.chat.LocalChatQueue.clear();
+        try {
+            MyahConfig config = new MyahConfig();
+            config.automation.partyNotifier = true;
+            AlertPartyNotifier notifier = new AlertPartyNotifier(config);
+            Object world = new Object();
+            EquipmentGameCheck game = new EquipmentGameCheck();
+            game.update(world, dev.myah.bedwars.BedWarsGameState.IN_GAME, true, false);
+            notifier.tick(world, true, game);
+            notifier.enqueue("ItemAlerts", "Alex has a Pearl");
+            game.update(world, dev.myah.bedwars.BedWarsGameState.PRE_GAME, true, false);
+            notifier.tick(world, true, game);
+            assertEquals(0, dev.myah.chat.LocalChatQueue.size());
+        } finally { dev.myah.chat.LocalChatQueue.clear(); }
+    }
+
     @Test public void oldEquipmentPartySwitchesAreIgnoredAndEnabledModulesShareAutomatically() {
         MyahConfig config = new com.google.gson.Gson().fromJson("{\"automation\":{\"partyNotifier\":true,\"partyOnItemAlerts\":false,\"partyOnArmorAlerts\":false}}", MyahConfig.class);
         config.migrate();
@@ -16,22 +52,17 @@ public final class AlertPartyNotifierTest {
         config.automation.partyOnAnticheat = false; assertFalse(notifier.enabled("AntiCheat"));
     }
 
-    @Test public void everyNotifierCategoryUsesTheSameMyahPrefixLocally() {
+    @Test public void everyNotifierCategoryUsesTheSamePartyChatCommand() {
         for (String category : new String[]{"ItemAlerts", "ArmorAlerts", "AntiCheat", "Trap", "Bed timer", "Stats"}) {
-            String text = AlertPartyNotifier.local(category, "Message");
-            assertTrue(text.endsWith("Message"));
-            assertTrue(text.contains("Myah"));
+            assertEquals("/pc [Myah] : Message", AlertPartyNotifier.command(category, "Message"));
         }
         assertTrue(dev.myah.chat.PartyMessage.local("Bed Gone! in 3m").endsWith("Bed Gone! in 3m"));
     }
 
-    @Test public void notificationsNeverBecomeAChatPacket() {
-        // The regression this guards: alerts were formatted as "/pc ..." and pushed through
-        // LocalChatQueue.send, which calls sendChatMessage and so reached the server.
+    @Test public void partyAnnouncementsStripFormattingAndControlCharacters() {
         for (String category : new String[]{"ItemAlerts", "ArmorAlerts", "AntiCheat", "Trap", "Bed timer", "Stats"}) {
-            String text = AlertPartyNotifier.local(category, "Message");
-            assertFalse("alert must not be a command: " + text, text.startsWith("/"));
-            assertFalse("alert must not be party chat: " + text, text.contains("/pc "));
+            assertEquals("/pc [Myah] : Message /other",
+                AlertPartyNotifier.command(category, "\u00a7cMessage\n/other"));
         }
     }
 

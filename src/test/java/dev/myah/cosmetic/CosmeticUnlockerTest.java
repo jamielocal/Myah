@@ -97,7 +97,6 @@ public class CosmeticUnlockerTest {
         CosmeticUnlocker unlocker = new CosmeticUnlocker(config, null);
         assertTrue(unlocker.owns("cloak", 2));
         assertTrue(unlocker.owns(2));
-        assertTrue(unlocker.ownsById(Integer.valueOf(120)));
         assertFalse(unlocker.owns("cloak", 5));
         assertEquals(2, unlocker.unlockedCount());
     }

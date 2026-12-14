@@ -6,7 +6,6 @@ import dev.myah.config.MyahConfig;
 import dev.myah.chat.MyahChat;
 import dev.myah.flags.LocalPlayerFlag;
 import dev.myah.flags.UuidNormalizer;
-import dev.myah.player.ResolvedPlayer;
 import dev.myah.ui.screen.ComponentPlaygroundScreen;
 import dev.myah.ui.screen.CosmeticsScreen;
 import dev.myah.ui.screen.FriendsScreen;

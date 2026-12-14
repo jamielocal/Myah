@@ -20,17 +20,11 @@ public final class MyahConfig {
     public static final String DISCORD_RPC_BUTTON_URL = "https://discord.gg/flying";
     public static final String USER_MODE_GUEST = "guest";
     public static final String USER_MODE_ACCOUNT = "account";
-    public static final String OVERLAY_THEME_OG = "OG";
     public static final String OVERLAY_THEME_ATMOSPHERE = "Atmosphere";
-    public static final String OVERLAY_THEME_GRID = "Grid";
     public static final String OVERLAY_THEME_MELLOW = "Mellow";
     public static final String OVERLAY_THEME_SMOOTH = "Smooth";
     public static final String OVERLAY_THEME_TENACITY = "Tenacity";
     /** Intentionally blank overlay theme. */
-    public static final String OVERLAY_THEME_MYAU = "myau";
-    public static final String WATERMARK_STYLE_MYAH = "Myah";
-    public static final String WATERMARK_STYLE_SIGMA = "Sigma";
-    public static final List<String> SUPPORTED_WATERMARK_STYLES = Arrays.asList(WATERMARK_STYLE_MYAH, WATERMARK_STYLE_SIGMA);
     public static final List<String> SUPPORTED_MEDIA_MODES = Arrays.asList(OVERLAY_THEME_ATMOSPHERE, OVERLAY_THEME_SMOOTH);
     public static final List<String> SUPPORTED_OVERLAY_THEMES = Arrays.asList(
         OVERLAY_THEME_ATMOSPHERE, OVERLAY_THEME_MELLOW, OVERLAY_THEME_TENACITY);
@@ -52,9 +46,7 @@ public final class MyahConfig {
     public static final List<String> SUPPORTED_STATS_APIS = Arrays.asList(
         STATS_API_MYAH, STATS_API_HYPIXEL, STATS_API_PRISM, STATS_API_AURORA);
     public static final List<String> SUPPORTED_CLICK_GUI_THEMES = Arrays.asList("Rocket", "Classic");
-    public static final List<String> EARLY_ITEM_TYPES = Arrays.asList(
-        "Obsidian", "Iron Sword", "Diamond Sword", "Ender Pearl", "Potion", "Fireball");
-    public static final List<String> EARLY_ITEM_RULES = Arrays.asList("Time", "Beds", "Either", "Both");
+    public static final List<String> SUPPORTED_BRAND_LOGOS = Arrays.asList("Default", "Santa", "Neko");
     public static final List<String> SUPPORTED_FONTS = Arrays.asList(
         "Inter", "Quicksand", "Minecraft", "Sans", "Serif", "Monospace", "Custom");
     public static final String FAKE_RANK_CUSTOM = "Custom";
@@ -66,13 +58,13 @@ public final class MyahConfig {
         "IGN", "Stars", "FKDR", "KDR", "WLR", "WS", "Flags");
 
     public int version = CURRENT_VERSION;
-    public boolean setupDismissed;
     public int clickGuiKey = Keyboard.KEY_I;
     public final Overlay overlay = new Overlay();
     public final ItemAlerts itemAlerts = new ItemAlerts();
     public final SnipeAlert snipeAlert = new SnipeAlert();
     public final ArmorAlerts armorAlerts = new ArmorAlerts();
     public final ResourcePanel resourceCount = new ResourcePanel();
+    public final StatusEffectsPanel statusEffects = new StatusEffectsPanel();
     /** Kept under the old JSON key to preserve existing HUD placement when upgrading. */
     public final BedTrackerPanel bedDistance = new BedTrackerPanel();
     public final Teams teams = new Teams();
@@ -80,6 +72,7 @@ public final class MyahConfig {
     public final WorldChanger worldChanger = new WorldChanger();
     public final SessionPanel sessionStats = new SessionPanel();
     public final TabStats tabStats = new TabStats();
+    public final Performance performance = new Performance();
     public final Visuals visuals = new Visuals();
     public final Appearance appearance = new Appearance();
     public final Detection detection = new Detection();
@@ -167,12 +160,6 @@ public final class MyahConfig {
 
     public static final class ItemAlerts {
         public boolean enabled = true;
-        public boolean earlyFlags;
-        public List<String> earlyItems = new ArrayList<String>(Arrays.asList("Obsidian", "Diamond Sword", "Ender Pearl", "Potion"));
-        public int earlyMinimumCount = 1;
-        public String earlyRule = "Either";
-        public int earlySeconds = 120;
-        public int earlyBeds = 2;
         public boolean obsidian = true;
         public boolean swords = true;
         public boolean pearls = true;
@@ -200,6 +187,13 @@ public final class MyahConfig {
         public float y = .38F;
     }
 
+    public static final class StatusEffectsPanel {
+        public boolean enabled = true;
+        public float scale = 1F;
+        public float x = .78F;
+        public float y = .08F;
+    }
+
     /** Teammate handling: on by default so alerts skip teammates without any setup. */
     public static final class Teams {
         public boolean enabled = true;
@@ -221,14 +215,9 @@ public final class MyahConfig {
         public int customTime = 6000;
     }
 
+    /** Module on/off notices. The key stays "watermark" so saved settings keep applying. */
     public static final class Watermark {
-        public boolean enabled;
-        public String style = WATERMARK_STYLE_MYAH;
         public boolean moduleNotices = true;
-        public float scale = 1F;
-        /** Horizontal center anchor; y is the top edge. */
-        public float x = .5F;
-        public float y = .02F;
     }
 
     public static final class Visuals {
@@ -329,8 +318,9 @@ public final class MyahConfig {
 
     public static final class Updates {
         public boolean enabled;
-        public String manifestUrl = "";
-        public String publicKeyPem = "";
+        public String manifestUrl = dev.myah.update.ReleaseTrust.MANIFEST_URL;
+        /** Pinned X.509 public key: ML-DSA-65 for post-quantum updates, RSA for legacy feeds. */
+        public String publicKeyPem = dev.myah.update.ReleaseTrust.PUBLIC_KEY_PEM;
         /** Historical JSON name; enabled means automatically stage, never overwrite a loaded jar. */
         public boolean autoInstall;
     }
@@ -353,11 +343,7 @@ public final class MyahConfig {
     public static final class Developer {
         public volatile boolean debug = Boolean.getBoolean("myah.debug");
         public boolean debugHud;
-        public boolean showBounds;
-        public boolean showScissor;
-        public boolean showAnchors;
         public boolean showMouse;
-        public boolean renderTimings;
         public boolean mockProviders;
         public String mockFailure = "SUCCESS";
     }
@@ -386,6 +372,8 @@ public final class MyahConfig {
     }
 
     public static final class Automation {
+        /** Local reminder to split when you and a BedWars teammate are dead at the same time. */
+        public boolean splitReminder = true;
         /** Saved message for /sm, sent as /shout. */
         public String shoutMessage = "";
         public boolean autoGg;
@@ -425,10 +413,27 @@ public final class MyahConfig {
         public String freeCompassTarget = "";
     }
 
+    /**
+     * Lunar/Badlion-style client optimisations (Forge events only). Distances at their slider maximum mean
+     * "no limit"; defaults are close to vanilla so nothing visibly disappears nearby.
+     */
+    public static final class Performance {
+        public boolean enabled = true;
+        public boolean limitUnfocused = true;
+        public int unfocusedFps = 30;
+        public int mobDistance = 64;
+        public int armorStandDistance = 48;
+        public boolean hideHiddenArmorStands = true;
+        public int nameTagDistance = 64;
+        public int particleCap = 1000;
+    }
+
     /** Appends tracked BedWars stats after names in the vanilla tab list. */
     public static final class TabStats {
         public boolean enabled;
+        public boolean stars;
         public boolean fkdr = true;
+        public boolean kdr;
         public boolean winstreak = true;
         public boolean nicked = true;
     }
@@ -470,6 +475,8 @@ public final class MyahConfig {
         public String theme = "Rocket";
         /** Legacy (config version < 28): the layout now lives in {@link #theme}. Cleared on migrate. */
         public String layout;
+        /** {@link #SUPPORTED_BRAND_LOGOS}: the picture shown next to the client name. */
+        public String logo = "Default";
         public boolean showArtwork = true;
         public String selectedCategory = "Overview";
         public List<String> expandedModules = new ArrayList<String>();
@@ -503,13 +510,12 @@ public final class MyahConfig {
         resourceCount.x = finiteClamp(resourceCount.x, 0F, 1F, .78F);
         resourceCount.y = finiteClamp(resourceCount.y, 0F, 1F, .38F);
         resourceCount.scale = finiteClamp(resourceCount.scale, .5F, 2F, 1F);
+        statusEffects.x = finiteClamp(statusEffects.x, 0F, 1F, .78F);
+        statusEffects.y = finiteClamp(statusEffects.y, 0F, 1F, .08F);
+        statusEffects.scale = finiteClamp(statusEffects.scale, .5F, 2F, 1F);
         bedDistance.x = finiteClamp(bedDistance.x, 0F, 1F, .02F);
         bedDistance.y = finiteClamp(bedDistance.y, 0F, 1F, .66F);
         bedDistance.scale = finiteClamp(bedDistance.scale, .5F, 2F, 1F);
-        watermark.scale = finiteClamp(watermark.scale, .5F, 2F, 1F);
-        if (!SUPPORTED_WATERMARK_STYLES.contains(watermark.style)) watermark.style = WATERMARK_STYLE_MYAH;
-        watermark.x = finiteClamp(watermark.x, 0F, 1F, .5F);
-        watermark.y = finiteClamp(watermark.y, 0F, 1F, .02F);
         if (!Arrays.asList("Server", "Clear", "Rain", "Thunder").contains(worldChanger.weather)) worldChanger.weather = "Server";
         if (!Arrays.asList("Server", "Sunrise", "Day", "Sunset", "Night", "Custom").contains(worldChanger.time)) worldChanger.time = "Server";
         worldChanger.customTime = Math.max(0, Math.min(23999, worldChanger.customTime));
@@ -526,6 +532,13 @@ public final class MyahConfig {
         appearance.font = normalizedFont(appearance.font);
         appearance.customFontFile = normalizedFontFile(appearance.customFontFile);
         if (enableDiscordPresence) discord.enabled = true;
+        boolean emptyReleaseUrl = updates.manifestUrl == null || updates.manifestUrl.trim().isEmpty();
+        boolean emptyReleaseKey = updates.publicKeyPem == null || updates.publicKeyPem.trim().isEmpty();
+        // An empty old updater configuration has no trust pin to preserve; custom feeds keep theirs.
+        if (emptyReleaseUrl && emptyReleaseKey) {
+            updates.manifestUrl = dev.myah.update.ReleaseTrust.MANIFEST_URL;
+            updates.publicKeyPem = dev.myah.update.ReleaseTrust.PUBLIC_KEY_PEM;
+        }
         updates.manifestUrl = normalizedHttpsUrl(updates.manifestUrl);
         updates.publicKeyPem = updates.publicKeyPem == null ? "" : updates.publicKeyPem.trim();
         if (updates.manifestUrl.isEmpty() || updates.publicKeyPem.isEmpty()) updates.enabled = false;
@@ -552,6 +565,11 @@ public final class MyahConfig {
         musicHud.scale = finiteClamp(musicHud.scale, .7F, 1.5F, 1F);
         musicHud.opacity = clamp(musicHud.opacity, 90, 240);
         musicHud.theme = normalizedMediaMode(musicHud.theme);
+        performance.unfocusedFps = clamp(performance.unfocusedFps, 5, 120);
+        performance.mobDistance = clamp(performance.mobDistance, 16, dev.myah.performance.PerformanceRules.NO_DISTANCE_LIMIT);
+        performance.armorStandDistance = clamp(performance.armorStandDistance, 8, dev.myah.performance.PerformanceRules.NO_DISTANCE_LIMIT);
+        performance.nameTagDistance = clamp(performance.nameTagDistance, 8, dev.myah.performance.PerformanceRules.VANILLA_NAME_TAG_DISTANCE);
+        performance.particleCap = clamp(performance.particleCap, 100, dev.myah.performance.PerformanceRules.VANILLA_PARTICLE_CAP);
         automation.shoutMessage = dev.myah.command.CommandShoutMessage.normalize(automation.shoutMessage);
         users.mode = USER_MODE_ACCOUNT.equalsIgnoreCase(users.mode) ? USER_MODE_ACCOUNT
             : USER_MODE_GUEST.equalsIgnoreCase(users.mode) ? USER_MODE_GUEST : "";
@@ -573,14 +591,7 @@ public final class MyahConfig {
         if (mergeClickGuiLayout) clickGui.theme = "Classic".equalsIgnoreCase(clickGui.layout) ? "Classic" : "Rocket";
         clickGui.layout = null;
         clickGui.theme = normalizedClickGuiTheme(clickGui.theme);
-        itemAlerts.earlyMinimumCount = clamp(itemAlerts.earlyMinimumCount, 1, 64);
-        itemAlerts.earlySeconds = clamp(itemAlerts.earlySeconds, 1, 3600);
-        itemAlerts.earlyBeds = clamp(itemAlerts.earlyBeds, 1, 8);
-        if (!EARLY_ITEM_RULES.contains(itemAlerts.earlyRule)) itemAlerts.earlyRule = "Either";
-        if (itemAlerts.earlyItems == null) itemAlerts.earlyItems = new ArrayList<String>(EARLY_ITEM_TYPES);
-        LinkedHashSet<String> earlyItems = new LinkedHashSet<String>(itemAlerts.earlyItems);
-        earlyItems.retainAll(EARLY_ITEM_TYPES);
-        itemAlerts.earlyItems = new ArrayList<String>(earlyItems);
+        clickGui.logo = normalizedBrandLogo(clickGui.logo);
         detection.flagIntervalSeconds = finiteClamp(detection.flagIntervalSeconds, 0F, 60F, 5F);
         detection.botDelaySeconds = finiteClamp(detection.botDelaySeconds, 0F, 10F, 1F);
         snipeAlert.fkdrThreshold = finiteClamp(snipeAlert.fkdrThreshold, 1D, 50D, 5D);
@@ -676,6 +687,15 @@ public final class MyahConfig {
             }
         }
         return STATS_API_MYAH;
+    }
+
+    private static String normalizedBrandLogo(String logo) {
+        if (logo != null) {
+            for (String supported : SUPPORTED_BRAND_LOGOS) {
+                if (supported.equalsIgnoreCase(logo.trim())) return supported;
+            }
+        }
+        return "Default";
     }
 
     private static String normalizedClickGuiTheme(String theme) {

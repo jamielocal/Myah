@@ -148,7 +148,9 @@ public final class LunarGameplayBridge implements ClassFileTransformer {
         return loader == gameLoader ? patch(name, bytes, gameLoader, applied) : null;
     }
 
-    static byte[] patch(String name, byte[] bytes, final ClassLoader loader, Set<String> applied) {
+    static byte[] patch(String runtimeName, byte[] bytes, final ClassLoader loader, Set<String> applied) {
+        dev.myah.compat.RuntimeMappings names = dev.myah.compat.RuntimeMappings.get();
+        String name = names.mcpClass(runtimeName);
         if (!RENDERER.equals(name) && !PLAYER.equals(name)) return null;
         ClassNode node = new ClassNode(Opcodes.ASM5);
         new ClassReader(bytes).accept(node, ClassReader.EXPAND_FRAMES);
@@ -157,10 +159,12 @@ public final class LunarGameplayBridge implements ClassFileTransformer {
         for (Object item : node.methods) {
             MethodNode method = (MethodNode) item;
             String hook = null;
-            if (RENDERER.equals(name) && "orientCamera".equals(method.name) && "(F)V".equals(method.desc)) hook = "camera";
-            if (RENDERER.equals(name) && "renderHand".equals(method.name) && "(FI)V".equals(method.desc)) hook = "hand";
-            if (PLAYER.equals(name) && "doRender".equals(method.name)
-                && "(Lnet/minecraft/client/entity/AbstractClientPlayer;DDDFF)V".equals(method.desc)) hook = "player";
+            String methodName = names.mcpMethod(runtimeName, method.name, method.desc);
+            String descriptor = names.mcpDescriptor(method.desc);
+            if (RENDERER.equals(name) && "orientCamera".equals(methodName) && "(F)V".equals(descriptor)) hook = "camera";
+            if (RENDERER.equals(name) && "renderHand".equals(methodName) && "(FI)V".equals(descriptor)) hook = "hand";
+            if (PLAYER.equals(name) && "doRender".equals(methodName)
+                && "(Lnet/minecraft/client/entity/AbstractClientPlayer;DDDFF)V".equals(descriptor)) hook = "player";
             if (hook == null) continue;
             if (containsHook(method)) { applied.add(hook); continue; }
             if ("hand".equals(hook)) method.instructions.insert(cancellable("gameplayHandPre", 0, 1, 2));
@@ -170,19 +174,7 @@ public final class LunarGameplayBridge implements ClassFileTransformer {
             changed = true;
         }
         if (!changed) return null;
-        ClassWriter output = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS) {
-            @Override protected String getCommonSuperClass(String left, String right) {
-                try {
-                    Class<?> a = Class.forName(left.replace('/', '.'), false, loader);
-                    Class<?> b = Class.forName(right.replace('/', '.'), false, loader);
-                    if (a.isAssignableFrom(b)) return left;
-                    if (b.isAssignableFrom(a)) return right;
-                    if (a.isInterface() || b.isInterface()) return "java/lang/Object";
-                    do { a = a.getSuperclass(); } while (!a.isAssignableFrom(b));
-                    return a.getName().replace('.', '/');
-                } catch (ClassNotFoundException failure) { throw new IllegalStateException("Could not verify gameplay hook frames", failure); }
-            }
-        };
+        ClassWriter output = new GameFrameWriter(loader);
         node.accept(output);
         byte[] transformed = output.toByteArray();
         applied.addAll(changedHooks);

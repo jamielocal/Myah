@@ -88,8 +88,11 @@ public final class PartyUtilsService {
         return true;
     }
 
-    /** Status for the local player only; this must never become a /pc packet. */
-    private void sendParty(String message) { dev.myah.chat.LocalChatQueue.local(dev.myah.chat.PartyMessage.local(message)); }
+    /** Replies to the party through the same bounded outgoing chat queue as commands. */
+    private void sendParty(String message) {
+        dev.myah.chat.LocalChatQueue.send(dev.myah.chat.PartyMessage.command(message),
+            () -> config.automation.partyUtils && onHypixel(), 15000L);
+    }
 
     private void send(String message) {
         Minecraft.getMinecraft().addScheduledTask(() -> {

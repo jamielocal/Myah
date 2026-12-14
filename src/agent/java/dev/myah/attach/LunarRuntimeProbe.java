@@ -20,8 +20,13 @@ final class LunarRuntimeProbe {
             if (type.getName().startsWith("net.minecraft.")) minecraftClasses++;
         }
         report.append("Ichor classes: ").append(ichor ? "loaded" : "not loaded").append('\n');
+        report.append("Badlion classes: ").append(RuntimeAgent.isBadlion(classes) ? "loaded" : "not loaded").append('\n');
+        for (Class<?> type : classes) {
+            if (!RuntimeAgent.OBFUSCATED_MINECRAFT.equals(type.getName())) continue;
+            report.append("Obfuscated Minecraft candidate loader: ").append(loaderChain(type.getClassLoader())).append('\n');
+        }
         report.append("Minecraft classes: ").append(minecraftClasses).append('\n');
-        Class<?> minecraft = find(classes, "net.minecraft.client.Minecraft");
+        Class<?> minecraft = RuntimeAgent.gameMinecraft(classes);
         if (minecraft == null) {
             report.append("Named Minecraft class: not loaded; runtime mappings need inspection\n");
         } else {
@@ -58,7 +63,7 @@ final class LunarRuntimeProbe {
         }
         report.append("Loaded types do not prove compatible mappings or event delivery.\n");
         report.append("Standard Lunar runtime support is experimental; this probe does not initialize Myah.\n");
-        for (String key : new String[] {"myah.lunar.active", "myah.lunar.events", "myah.lunar.ticks", "myah.lunar.frames", "myah.lunar.screen", "myah.lunar.eventFailure",
+        for (String key : new String[] {"myah.attach.status", "myah.attach.linkFailure", "myah.attach.failure", "myah.lunar.verifyFailure", "myah.lunar.active", "myah.lunar.events", "myah.lunar.ticks", "myah.lunar.frames", "myah.lunar.screen", "myah.lunar.eventFailure",
             "myah.lunar.mouse", "myah.lunar.gameplay", "myah.lunar.gameplay.camera", "myah.lunar.gameplay.hand", "myah.lunar.gameplay.player", "myah.lunar.gameplayFailure"}) {
             report.append(key).append(": ").append(System.getProperty(key, "unset")).append('\n');
         }
@@ -121,6 +126,17 @@ final class LunarRuntimeProbe {
             return "unavailable (" + unavailable.getClass().getSimpleName() + ")";
         }
         return names.length() == 0 ? "no MCP/SRG matches" : names.toString();
+    }
+
+    /** Loader class hierarchy, e.g. {@code a.B < java.net.URLClassLoader < ...}; names only. */
+    static String loaderChain(ClassLoader loader) {
+        if (loader == null) return "bootstrap";
+        StringBuilder chain = new StringBuilder();
+        for (Class<?> type = loader.getClass(); type != null && type != Object.class; type = type.getSuperclass()) {
+            if (chain.length() > 0) chain.append(" < ");
+            chain.append(type.getName());
+        }
+        return chain.toString();
     }
 
     private static String loaderName(ClassLoader loader) {

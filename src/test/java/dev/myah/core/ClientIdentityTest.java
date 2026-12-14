@@ -18,4 +18,10 @@ public final class ClientIdentityTest {
         assertEquals("Unknown", ClientIdentity.displayName(" "));
         assertTrue(ClientIdentity.displayName(new String(new char[100]).replace('\0', 'x')).length() <= 40);
     }
+
+    @Test public void detectsOneClientsForgeCompatLoaderByClassName() {
+        org.junit.Assert.assertTrue(ClientIdentity.classPresent("java.lang.String"));
+        // Forge Compat is not on the test classpath, so a plain Forge/dev environment is not OneClient.
+        org.junit.Assert.assertFalse(ClientIdentity.classPresent(ClientIdentity.FORGE_COMPAT_CLASS));
+    }
 }

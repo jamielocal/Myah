@@ -216,6 +216,114 @@ public final class LunarEventBridgeTest implements Opcodes {
         assertSame(original, instance.getClass().getMethod("getDisplayName").invoke(instance));
     }
 
+    /** Badlion: obfuscated names, Java 6 class files whose verifier must not see a partial frame table. */
+    @Test public void hooksObfuscatedJava6ClassesThroughTheRuntimeNameTable() throws Exception {
+        dev.myah.compat.RuntimeMappings previous = dev.myah.compat.RuntimeMappings.replace(dev.myah.compat.RuntimeMappings.fromRows(Arrays.asList(
+            "C\tbew\tnet/minecraft/client/entity/EntityPlayerSP",
+            "M\tbew\te\t(Ljava/lang/String;)V\tsendChatMessage\tfunc_71165_d")));
+        try {
+            String name = "myah/test/ObfuscatedCommands";
+            ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+            writer.visit(V1_6, ACC_PUBLIC, name, null, "java/lang/Object", null);
+            writer.visitField(ACC_PUBLIC | ACC_STATIC, "calls", "I", null, null).visitEnd();
+            MethodVisitor constructor = writer.visitMethod(ACC_PUBLIC, "<init>", "()V", null, null);
+            constructor.visitCode();
+            constructor.visitVarInsn(ALOAD, 0);
+            constructor.visitMethodInsn(INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+            finish(constructor);
+            MethodVisitor send = writer.visitMethod(ACC_PUBLIC, "e", "(Ljava/lang/String;)V", null, null);
+            send.visitCode();
+            increment(send, name);
+            finish(send);
+            writer.visitEnd();
+            Set<String> applied = new HashSet<String>();
+            byte[] patched = LunarEventBridge.patch("bew", writer.toByteArray(), applied);
+            assertTrue(applied.contains("command"));
+            org.objectweb.asm.tree.ClassNode node = new org.objectweb.asm.tree.ClassNode();
+            new org.objectweb.asm.ClassReader(patched).accept(node, 0);
+            for (Object method : node.methods) {
+                for (org.objectweb.asm.tree.AbstractInsnNode instruction : ((org.objectweb.asm.tree.MethodNode) method).instructions.toArray()) {
+                    assertFalse("Java 6 hooks must not carry hand-written frames", instruction instanceof org.objectweb.asm.tree.FrameNode);
+                }
+            }
+            Object instance = new FixtureLoader().define(patched).newInstance();
+            LunarHookRelay.connect((event, arguments) -> "/myah".equals(arguments[1]));
+            Method command = instance.getClass().getMethod("e", String.class);
+            command.invoke(instance, "/myah");
+            assertEquals(0, instance.getClass().getField("calls").getInt(null));
+            command.invoke(instance, "hello");
+            assertEquals(1, instance.getClass().getField("calls").getInt(null));
+
+            // With the game's loader, Java 6 hooks get a complete recomputed frame table instead.
+            byte[] framed = LunarEventBridge.patch("bew", writer.toByteArray(), new HashSet<String>(), getClass().getClassLoader());
+            org.objectweb.asm.tree.ClassNode framedNode = new org.objectweb.asm.tree.ClassNode();
+            new org.objectweb.asm.ClassReader(framed).accept(framedNode, 0);
+            boolean hasFrames = false;
+            for (Object method : framedNode.methods) {
+                for (org.objectweb.asm.tree.AbstractInsnNode instruction : ((org.objectweb.asm.tree.MethodNode) method).instructions.toArray()) {
+                    hasFrames |= instruction instanceof org.objectweb.asm.tree.FrameNode;
+                }
+            }
+            assertTrue("Recomputed Java 6 hooks must carry a frame table", hasFrames);
+            Object framedInstance = new FixtureLoader().define(framed).newInstance();
+            framedInstance.getClass().getMethod("e", String.class).invoke(framedInstance, "/myah");
+            framedInstance.getClass().getMethod("e", String.class).invoke(framedInstance, "hello");
+            assertEquals(1, framedInstance.getClass().getField("calls").getInt(null));
+        } finally {
+            dev.myah.compat.RuntimeMappings.replace(previous);
+        }
+    }
+
+    /**
+     * Badlion's agent writes a full frame with no locals right before {@code return}. A hook that reloads
+     * the partial-ticks parameter there only verifies once frames are recomputed from the data flow.
+     */
+    @Test public void recomputesBadlionFramesThatDropLocalsBeforeReturn() throws Exception {
+        dev.myah.compat.RuntimeMappings previous = dev.myah.compat.RuntimeMappings.replace(dev.myah.compat.RuntimeMappings.fromRows(Arrays.asList(
+            "C\tbfk\tnet/minecraft/client/renderer/EntityRenderer",
+            "M\tbfk\ta\t(FJ)V\tupdateCameraAndRender\tfunc_181560_a")));
+        try {
+            String name = "myah/test/BadlionRenderer";
+            ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+            writer.visit(V1_8, ACC_PUBLIC, name, null, "java/lang/Object", null);
+            writer.visitField(ACC_PUBLIC | ACC_STATIC, "calls", "I", null, null).visitEnd();
+            MethodVisitor constructor = writer.visitMethod(ACC_PUBLIC, "<init>", "()V", null, null);
+            constructor.visitCode();
+            constructor.visitVarInsn(ALOAD, 0);
+            constructor.visitMethodInsn(INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+            finish(constructor);
+            MethodVisitor render = writer.visitMethod(ACC_PUBLIC, "a", "(FJ)V", null, null);
+            render.visitCode();
+            render.visitVarInsn(LLOAD, 2);
+            render.visitInsn(LCONST_0);
+            render.visitInsn(LCMP);
+            Label tail = new Label();
+            render.visitJumpInsn(IFEQ, tail);
+            increment(render, name);
+            render.visitLabel(tail);
+            render.visitFrame(F_FULL, 0, new Object[0], 0, new Object[0]);
+            increment(render, name);
+            finish(render);
+            writer.visitEnd();
+
+            byte[] kept = LunarEventBridge.patch("bfk", writer.toByteArray(), new HashSet<String>());
+            try {
+                new FixtureLoader().define(kept).newInstance();
+                fail("Keeping Badlion's frame must reproduce the live VerifyError");
+            } catch (VerifyError expected) { }
+
+            byte[] patched = LunarEventBridge.patch("bfk", writer.toByteArray(), new HashSet<String>(), getClass().getClassLoader());
+            Object instance = new FixtureLoader().define(patched).newInstance();
+            List<Object> partials = new ArrayList<Object>();
+            LunarHookRelay.connect((event, arguments) -> { if ("menuPost".equals(event)) partials.add(arguments[0]); return null; });
+            instance.getClass().getMethod("a", float.class, long.class).invoke(instance, 0.25F, 1L);
+            assertEquals(Arrays.<Object>asList(0.25F), partials);
+            assertEquals(2, instance.getClass().getField("calls").getInt(null));
+        } finally {
+            dev.myah.compat.RuntimeMappings.replace(previous);
+        }
+    }
+
     private static ClassWriter fixture(String name) {
         ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
         writer.visit(V1_8, ACC_PUBLIC, name, null, "java/lang/Object", null);

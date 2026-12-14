@@ -1,5 +1,6 @@
 package net.minecraftforge.fml.relauncher;
 
+import dev.myah.compat.RuntimeMappings;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 
@@ -7,7 +8,7 @@ public class ReflectionHelper {
     public static Field findField(Class<?> type, String... names) {
         for (String name : names) for (Class<?> current = type; current != null; current = current.getSuperclass()) {
             try {
-                Field field = current.getDeclaredField(name);
+                Field field = current.getDeclaredField(RuntimeMappings.get().runtimeField(current, name));
                 field.setAccessible(true);
                 return field;
             } catch (NoSuchFieldException ignored) { }
@@ -40,7 +41,7 @@ public class ReflectionHelper {
     public static <E> Method findMethod(Class<? super E> type, E instance, String[] names, Class<?>... parameters) {
         for (String name : names) for (Class<?> current = type; current != null; current = current.getSuperclass()) {
             try {
-                Method method = current.getDeclaredMethod(name, parameters);
+                Method method = current.getDeclaredMethod(RuntimeMappings.get().runtimeMethod(current, name, parameters), parameters);
                 method.setAccessible(true);
                 return method;
             } catch (NoSuchMethodException ignored) { }
@@ -51,7 +52,10 @@ public class ReflectionHelper {
     @SuppressWarnings("unchecked")
     public static Class<? super Object> getClass(ClassLoader loader, String... names) {
         for (String name : names) {
-            try { return (Class<? super Object>) Class.forName(name, false, loader); }
+            try {
+                String runtime = RuntimeMappings.get().runtimeClass(name.replace('.', '/')).replace('/', '.');
+                return (Class<? super Object>) Class.forName(runtime, false, loader);
+            }
             catch (ClassNotFoundException ignored) { }
         }
         throw new IllegalArgumentException("Compatibility class was not found");

@@ -108,7 +108,7 @@ public final class AccountLoginService {
     private CompletableFuture<LoginResult> diagnose(CompletableFuture<LoginResult> task) {
         return task.whenComplete((result, failure) -> {
             if (failure != null) {
-                dev.myah.debug.MyahLog.enableDebugForFailure("Minecraft login", failure);
+                dev.myah.debug.MyahLog.reportFailure("Minecraft login", failure);
             }
         });
     }

@@ -1,5 +1,6 @@
 package dev.myah.player;
 
+import dev.myah.chat.ColorCodes;
 import dev.myah.api.flags.FlagMerger;
 import dev.myah.api.flags.PlayerFlagProvider;
 import dev.myah.api.flags.PlayerFlagResult;
@@ -202,18 +203,6 @@ public final class PlayerTracker {
         return matcher.matches() ? matcher.group(2) : null;
     }
 
-    static List<String> parseSkyWarsWhoNames(String message) {
-        if (message == null) return Collections.emptyList();
-        boolean modeSeen = false;
-        Set<String> names = new LinkedHashSet<String>();
-        for (String line : message.split("\\r?\\n")) {
-            if (skyWarsMode(line) != null) modeSeen = true;
-            String name = skyWarsTeamMember(line);
-            if (modeSeen && name != null) names.add(name);
-        }
-        return new ArrayList<String>(names);
-    }
-
     private static String stripFormatting(String value) {
         return EnumChatFormatting.getTextWithoutFormattingCodes(value == null ? "" : value).trim();
     }
@@ -238,11 +227,6 @@ public final class PlayerTracker {
     static String killMessageVictim(String message) {
         Matcher matcher = KILL_MESSAGE.matcher(stripFormatting(message));
         return matcher.matches() ? matcher.group(1) : null;
-    }
-
-    static String killMessageKiller(String message) {
-        Matcher matcher = KILL_MESSAGE.matcher(stripFormatting(message));
-        return matcher.matches() ? matcher.group(2) : null;
     }
 
     static List<String> parseWhoNames(String message) {
@@ -484,20 +468,10 @@ public final class PlayerTracker {
         int color = 0xFFD0D0D0;
         for (int index = 0; index + 1 < value.length(); index++) {
             if (value.charAt(index) != '\u00a7') continue;
-            int parsed = minecraftColor(value.charAt(++index));
+            int parsed = ColorCodes.argb(value.charAt(++index));
             if (parsed != 0) color = parsed;
         }
         return color;
-    }
-
-    private static int minecraftColor(char code) {
-        switch (Character.toLowerCase(code)) {
-            case '0': return 0xFF000000; case '1': return 0xFF0000AA; case '2': return 0xFF00AA00; case '3': return 0xFF00AAAA;
-            case '4': return 0xFFAA0000; case '5': return 0xFFAA00AA; case '6': return 0xFFFFAA00; case '7': return 0xFFAAAAAA;
-            case '8': return 0xFF555555; case '9': return 0xFF5555FF; case 'a': return 0xFF55FF55; case 'b': return 0xFF55FFFF;
-            case 'c': return 0xFFFF5555; case 'd': return 0xFFFF55FF; case 'e': return 0xFFFFFF55; case 'f': return 0xFFFFFFFF;
-            default: return 0;
-        }
     }
 
     private void announceProviderFlags(TrackedPlayer player, List<PlayerFlag> flags) {

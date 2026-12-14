@@ -51,7 +51,7 @@ public final class GameAutomationService {
     private void announceBedWarning(long generation, long minutes) {
         if (generation != gameGeneration || !inGame) return;
         if (!config.automation.partyNotifier || !config.automation.partyOnBedTimer) return;
-        send(dev.myah.chat.PartyMessage.local(bedWarningMessage(minutes)));
+        sendParty(bedWarningMessage(minutes), () -> config.automation.partyOnBedTimer);
     }
 
     static long bedWarningDelayMs(long minutesBefore) {
@@ -64,17 +64,27 @@ public final class GameAutomationService {
 
     public void onTrap(TrapEvent event) {
         if (config.automation.partyNotifier && config.automation.partyOnTrap && event != null)
-            send(dev.myah.chat.PartyMessage.local("Trap: " + safe(event.getType())));
+            sendParty("Trap: " + safe(event.getType()), () -> config.automation.partyOnTrap);
+    }
+
+    private void sendParty(String message, java.util.function.BooleanSupplier enabled) {
+        final long generation = gameGeneration;
+        send(dev.myah.chat.PartyMessage.command(message),
+            () -> generation == gameGeneration && config.automation.partyNotifier && enabled.getAsBoolean());
     }
 
     private void send(String message) {
+        send(message, null);
+    }
+
+    private void send(String message, java.util.function.BooleanSupplier stillWanted) {
         long now = System.currentTimeMillis();
         // Raise the gap before queueing: repeated retries of one message must not bypass it.
         if (now - lastMessage < 3000L) return;
         lastMessage = now;
         Minecraft.getMinecraft().addScheduledTask(new Runnable() { @Override public void run() {
             Minecraft minecraft = Minecraft.getMinecraft();
-            if (minecraft.thePlayer != null) dev.myah.chat.LocalChatQueue.local(message);
+            if (minecraft.thePlayer != null) dev.myah.chat.LocalChatQueue.send(message, stillWanted, 15000L);
         }});
     }
 

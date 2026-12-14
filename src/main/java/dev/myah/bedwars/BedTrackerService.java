@@ -94,7 +94,6 @@ public final class BedTrackerService {
     }
 
     public boolean active() { return active; }
-    public boolean hasBed(Minecraft minecraft) { return bed != null && !destroyed; }
     public String text(Minecraft minecraft) {
         if (!active) return "Waiting for BedWars";
         if (bed == null) return "Finding your bed...";

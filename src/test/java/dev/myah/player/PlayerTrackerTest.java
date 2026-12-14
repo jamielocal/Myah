@@ -21,8 +21,6 @@ public final class PlayerTrackerTest {
         assertEquals("Player", PlayerTracker.skyWarsTeamMember("\u00a7eTeam #1: \u00a7fPlayer"));
         assertEquals(null, PlayerTracker.skyWarsTeamMember("Team #13: Player"));
         assertEquals(null, PlayerTracker.skyWarsMode("Mode:"));
-        assertEquals(Arrays.asList("Alpha", "Beta"), PlayerTracker.parseSkyWarsWhoNames(
-            "Mode: Insane\nTeam #1: Alpha\nTeam #12: Beta"));
         assertTrue(PlayerTracker.isSkyWarsEndMessage("Winner: Alpha"));
         assertTrue(PlayerTracker.isSkyWarsEndMessage("You died!"));
         assertFalse(PlayerTracker.isSkyWarsEndMessage("Cages opened!"));
@@ -38,7 +36,6 @@ public final class PlayerTrackerTest {
         TrackedPlayer victim = new TrackedPlayer(UUID.randomUUID(), "Victim");
         TrackedPlayer killer = new TrackedPlayer(UUID.randomUUID(), "Killer");
         assertEquals("Victim", PlayerTracker.killMessageVictim("Victim was killed by Killer."));
-        assertEquals("Killer", PlayerTracker.killMessageKiller("Victim was killed by Killer."));
         assertEquals("Victim", PlayerTracker.killMessageVictim("Victim was thrown into the void by Killer"));
         assertEquals(null, PlayerTracker.killMessageVictim("Victim fell into the void"));
         assertEquals("Victim", PlayerTracker.finalKillVictim("Victim was slain by Killer FINAL KILL!",

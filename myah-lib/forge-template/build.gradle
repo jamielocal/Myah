@@ -1,0 +1,24 @@
+buildscript {
+    repositories {
+        maven { url = 'https://maven.minecraftforge.net/' }
+        mavenCentral()
+    }
+    dependencies { classpath 'net.minecraftforge.gradle:ForgeGradle:2.1-SNAPSHOT' }
+}
+apply plugin: 'net.minecraftforge.gradle.forge'
+
+version = '1.0.0'
+group = 'example'
+archivesBaseName = 'myah-client-1.8.9'
+sourceCompatibility = targetCompatibility = '1.8'
+
+minecraft {
+    version = '1.8.9-11.15.1.2318-1.8.9'
+    runDir = 'run'
+    mappings = 'stable_22'
+}
+
+// The library is plain Java, so it is simply compiled into this mod. Point this at your copy of myah-lib.
+sourceSets.main.java { srcDirs 'src/main/java', '../src/main/java' }
+
+tasks.withType(JavaCompile) { options.encoding = 'UTF-8' }

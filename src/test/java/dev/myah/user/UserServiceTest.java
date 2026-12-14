@@ -62,8 +62,6 @@ public final class UserServiceTest {
         assertEquals(100, profile.stars);
         assertTrue(profile.wings);
         assertEquals("aabbcc", profile.wingColor);
-        assertEquals("[MVP+] HiddenName (myah_user)", UserService.formatProfile(profile, "RealName"));
-        assertTrue(UserService.isPartyText("Party > [VIP] RealName: hi"));
         assertEquals("\u00a7f[100\u272b] [DOGS] \u00a7b[MVP\u00a7c+\u00a7b] HiddenName (myah_user): hi",
             UserService.replaceRemoteIdentity("[123\u272b] [DOGS] [VIP] RealName: hi", "RealName", profile));
         assertEquals("Mentioned \u00a7b[MVP\u00a7c+\u00a7b] HiddenName (myah_user) here",
@@ -81,18 +79,17 @@ public final class UserServiceTest {
             UserService.replaceRemoteIdentity("[ADMIN] StaffName: hi", "StaffName", staff));
         UserService.PresenceProfile custom = UserService.visibleProfiles("{\"users\":[{\"minecraftName\":\"CustomName\",\"displayName\":\"\",\"rank\":\"MYAH-DEV\",\"stars\":0,\"username\":\"myah_user\"}]}").get("customname");
         assertEquals("MYAH-DEV", custom.rank);
-        assertEquals("[MYAH-DEV] CustomName (myah_user)", UserService.formatProfile(custom, "CustomName"));
         UserService.FriendPresence friend = UserService.friendPresences("{\"friends\":[{\"username\":\"myah_friend\",\"minecraftName\":\"FriendMC\"}]}").get("myah_friend");
         assertEquals("FriendMC", friend.minecraftName);
     }
 
     @Test
     public void preservesIrcMessageContent() {
-        UserService.IrcMessage message = UserService.ircMessages("{\"messages\":[{\"id\":1,\"username\":\"myah_user\",\"message\":\"\\u00a7ahello\"}]}").get(0);
+        UserService.IrcMessage message = UserService.parseIrcBatch("{\"messages\":[{\"id\":1,\"username\":\"myah_user\",\"message\":\"\\u00a7ahello\"}]}", 0L).messages.get(0);
         assertEquals(1, message.id);
         assertEquals("myah_user", message.username);
         assertEquals("\u00a7ahello", message.message);
-        assertEquals(7L, UserService.ircCursor("{\"latest\":7}", 0L));
+        assertEquals(7L, UserService.parseIrcBatch("{\"latest\":7}", 0L).latest);
     }
 
     @Test
@@ -115,8 +112,8 @@ public final class UserServiceTest {
     @Test public void skipsMalformedIrcEntriesWithoutLosingFollowingMessages() {
         String body = "{\"latest\":3,\"messages\":[{\"id\":1,\"username\":{},\"message\":\"bad\"},"
             + "{\"id\":3,\"uid\":7,\"username\":\"myah_user\",\"message\":\"hello\"}]}";
-        assertEquals(1, UserService.ircMessages(body).size());
-        assertEquals(7L, UserService.ircMessages(body).get(0).uid);
+        assertEquals(1, UserService.parseIrcBatch(body, 0L).messages.size());
+        assertEquals(7L, UserService.parseIrcBatch(body, 0L).messages.get(0).uid);
         assertTrue(!UserService.parseIrcBatch("broken", 0L).valid);
     }
 
@@ -157,6 +154,13 @@ public final class UserServiceTest {
             new java.util.HashSet<String>(java.util.Arrays.asList("kept", "fresh", "stopped")));
         assertEquals(new java.util.HashSet<String>(java.util.Arrays.asList("kept", "fresh")), merged.keySet());
         assertEquals("YOUTUBE", merged.get("kept").getRank());
+    }
+
+    @Test
+    public void rewritesNamesThatFollowAColourCodeDirectly() {
+        UserService.PresenceProfile hidden = UserService.visibleProfiles("{\"users\":[{\"minecraftName\":\"RealName\",\"displayName\":\"Ghost\",\"rank\":\"\",\"stars\":0,\"username\":\"jamie\"}]}").get("realname");
+        assertEquals("\u00a77Ghost (jamie)", UserService.replaceRemoteIdentity("\u00a77RealName", "RealName", hidden));
+        assertEquals("xRealName", UserService.replaceRemoteIdentity("xRealName", "RealName", hidden));
     }
 
     @Test

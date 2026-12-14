@@ -218,10 +218,6 @@ public final class CosmeticCatalog {
         return any != null ? any.display() : "Cosmetic #" + id;
     }
 
-    public static boolean isSlot(String slot) {
-        return slot != null && BY_SLOT.containsKey(slot.trim().toLowerCase(Locale.ROOT));
-    }
-
     public static boolean known(int id) { return BY_ID.containsKey(id); }
 
     public static int total() {

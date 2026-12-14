@@ -138,12 +138,13 @@ final class LocalUserSocket {
         boolean secure = "wss".equalsIgnoreCase(target.getScheme());
         String host = target.getHost();
         int port = target.getPort() < 0 ? secure ? 443 : 80 : target.getPort();
-        Socket connection = secure ? dev.myah.api.network.TlsPolicy.socketFactory().createSocket() : new Socket();
+        Socket connection = new Socket();
         try {
             connection.connect(new InetSocketAddress(host, port), TIMEOUT_MS);
             connection.setSoTimeout(TIMEOUT_MS);
             connection.setTcpNoDelay(true);
             if (secure) {
+                connection = dev.myah.api.network.TlsPolicy.socketFactory().createSocket(connection, host, port, true);
                 SSLSocket socket = (SSLSocket) connection;
                 SSLParameters parameters = socket.getSSLParameters();
                 parameters.setEndpointIdentificationAlgorithm("HTTPS");

@@ -40,6 +40,8 @@ public final class UserService {
     /** Legacy key cleared on load; passwords are never retained for automatic login. */
     private static final String PASSWORD_KEY = "myah-user-password";
     static final String USER_SERVICE_URL = MyahConfig.USER_SERVICE_URL;
+    /** The "client" field the service records; only this mod sends "official". */
+    static final String CLIENT_NAME = "official";
     private static final long PRESENCE_INTERVAL_MS = 45000L;
     private static final long PRESENCE_UPDATE_DELAY_MS = 500L;
     private static final long LOOKUP_INTERVAL_MS = 2000L;
@@ -173,18 +175,6 @@ public final class UserService {
     }
 
     public void useGuest() {
-        config.users.setupComplete = true;
-        config.users.mode = MyahConfig.USER_MODE_GUEST;
-        config.users.username = "";
-        config.users.role = "";
-        config.users.ircEnabled = false;
-        credentials.setSecret(TOKEN_KEY, "");
-        credentials.setSecret(USERNAME_KEY, "");
-        credentials.setSecret(PASSWORD_KEY, "");
-        resetConnectionState();
-    }
-
-    public void signOut() {
         config.users.setupComplete = true;
         config.users.mode = MyahConfig.USER_MODE_GUEST;
         config.users.username = "";
@@ -354,6 +344,7 @@ public final class UserService {
 
     private void publishPresence(Minecraft minecraft) {
         JsonObject body = new JsonObject();
+        body.addProperty("client", CLIENT_NAME);
         body.addProperty("minecraftName", minecraft.thePlayer.getName());
         body.addProperty("displayName", config.fakers.nickHide ? config.fakers.fakeName : "");
         body.addProperty("rank", config.fakers.rankFaker ? config.fakers.displayedRank() : "");
@@ -624,6 +615,7 @@ public final class UserService {
         JsonObject body = new JsonObject();
         body.addProperty("username", username);
         body.addProperty("password", password);
+        body.addProperty("client", CLIENT_NAME);
         return request(path, body.toString(), "")
             .thenApply(new Function<HttpResponse, SignInResult>() {
                 @Override public SignInResult apply(HttpResponse response) {
@@ -638,7 +630,7 @@ public final class UserService {
                     catch (Exception exception) { throw new IllegalArgumentException("Server returned an invalid sign-in response"); }
                 }
             }).whenComplete((result, failure) -> {
-                if (failure != null) MyahLog.enableDebugForFailure(config, "Myah user authentication", failure);
+                if (failure != null) MyahLog.reportFailure("Myah user authentication", failure);
             });
     }
 
@@ -680,18 +672,6 @@ public final class UserService {
         return result;
     }
 
-    static String formatProfile(PresenceProfile profile, String fallback) {
-        String name = profile.displayName.isEmpty() ? fallback : profile.displayName;
-        if (!profile.username.isEmpty()) name += " (" + profile.username + ')';
-        return profile.rank.isEmpty() ? name : "[" + profile.rank + "] " + name;
-    }
-
-    static boolean isPartyText(String text) {
-        String plain = EnumChatFormatting.getTextWithoutFormattingCodes(text == null ? "" : text).trim().toLowerCase(Locale.ROOT);
-        return plain.startsWith("party >") || plain.startsWith("party members") || plain.startsWith("party leader")
-            || plain.startsWith("party moderators") || plain.startsWith("party officers");
-    }
-
     static String replaceRemoteIdentity(String text, String minecraftName, PresenceProfile profile) {
         return replaceRemoteIdentity(text, minecraftName, profile, true, true);
     }
@@ -706,7 +686,7 @@ public final class UserService {
         String transformed = text;
         if (profile.stars > 0) transformed = replaceStars(transformed, minecraftName, profile.stars, formatting);
         if (!profile.rank.isEmpty()) transformed = replaceRank(transformed, minecraftName, profile.rank, formatting);
-        Pattern identity = Pattern.compile("(?i)(?<![A-Za-z0-9_])" + Pattern.quote(minecraftName) + "(?![A-Za-z0-9_])");
+        Pattern identity = Pattern.compile("(?i)(?:(?<![A-Za-z0-9_])|(?<=\u00a7[0-9A-FK-ORa-fk-or]))" + Pattern.quote(minecraftName) + "(?![A-Za-z0-9_])");
         Matcher matcher = identity.matcher(transformed);
         int body = messageBodyStart(transformed);
         StringBuffer result = new StringBuffer();
@@ -854,9 +834,7 @@ public final class UserService {
         return profiles;
     }
 
-    static List<IrcMessage> ircMessages(String body) { return parseIrcBatch(body, 0L).messages; }
 
-    static long ircCursor(String body, long fallback) { return parseIrcBatch(body, fallback).latest; }
 
     /** One parse per response; ordered IDs prevent duplicates and out-of-order cursor skips. */
     static IrcBatch parseIrcBatch(String body, long fallback) {
@@ -931,14 +909,13 @@ public final class UserService {
         for (TrackedPlayer player : players) {
             PresenceProfile profile = visible.get(player.getName().toLowerCase(Locale.ROOT));
             player.setMyahUser(profile != null);
-            player.setMyahProfile(profile == null ? "" : profile.displayName, profile == null ? "" : profile.rank,
-                profile == null ? "" : profile.username, profile == null ? 0 : profile.stars, profile == null ? "" : profile.cape,
-                profile != null && profile.wings, profile == null ? "" : profile.wingColor);
+            player.setMyahProfile(profile == null ? "" : profile.displayName,
+                profile == null ? "" : profile.username, profile == null ? 0 : profile.stars);
         }
     }
 
     private static void clearMarkers(Collection<TrackedPlayer> players) {
-        for (TrackedPlayer player : players) { player.setMyahUser(false); player.setMyahProfile("", "", "", 0); }
+        for (TrackedPlayer player : players) { player.setMyahUser(false); player.setMyahProfile("", "", 0); }
     }
 
     static boolean validUsername(String value) { return value != null && value.matches("[A-Za-z0-9_]{3,16}"); }

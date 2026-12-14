@@ -1,5 +1,6 @@
 package dev.myah.compat.lunar;
 
+import dev.myah.compat.RuntimeMappings;
 import dev.myah.debug.MyahLog;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
@@ -96,6 +97,7 @@ public final class LunarEventBridge implements ClassFileTransformer {
             tickCount = 0;
             frameCount = 0;
             System.clearProperty("myah.lunar.eventFailure");
+            System.clearProperty("myah.lunar.verifyFailure");
             System.setProperty("myah.lunar.events", "ready");
             System.setProperty("myah.lunar.ticks", "0");
             System.setProperty("myah.lunar.frames", "0");
@@ -110,12 +112,46 @@ public final class LunarEventBridge implements ClassFileTransformer {
             enabled = false;
             installed = false;
             System.setProperty("myah.lunar.events", "stopped");
+            if (failure instanceof VerifyError) diagnoseVerification(instrumentation, transformer, targets);
             connect.invoke(null, new Object[] {null});
             instrumentation.removeTransformer(transformer);
             activeTransformer = null;
             try { instrumentation.retransformClasses(targets); }
             catch (Exception | LinkageError ignored) { MyahLog.info("Lunar event bridge rollback left disconnected relay calls"); }
             throw failure;
+        }
+    }
+
+    /**
+     * Retransformation reports a verifier rejection without naming the class. Retry each target alone,
+     * record the rejected ones for {@code --probe}, and keep their input/output bytes (Minecraft classes
+     * only) beside the runtime cache for offline inspection.
+     */
+    private static void diagnoseVerification(Instrumentation instrumentation, LunarEventBridge transformer, Class<?>[] targets) {
+        StringBuilder rejected = new StringBuilder();
+        transformer.capture = true;
+        for (Class<?> target : targets) {
+            try { instrumentation.retransformClasses(target); }
+            catch (Exception | LinkageError failure) {
+                if (rejected.length() > 0) rejected.append(", ");
+                String internal = target.getName().replace('.', '/');
+                rejected.append(RuntimeMappings.get().mcpClass(internal)).append(" (").append(internal).append(')');
+                byte[][] pair = transformer.captured.get(internal);
+                if (pair != null) dump(internal, pair);
+            }
+        }
+        transformer.capture = false;
+        System.setProperty("myah.lunar.verifyFailure", rejected.length() == 0 ? "none when retried one by one" : rejected.toString());
+    }
+
+    private static void dump(String internal, byte[][] pair) {
+        try {
+            java.nio.file.Path directory = java.nio.file.Paths.get(System.getProperty("java.io.tmpdir"), "myah-runtime", "hook-dumps");
+            java.nio.file.Files.createDirectories(directory);
+            java.nio.file.Files.write(directory.resolve(internal.replace('/', '.') + ".input.class"), pair[0]);
+            java.nio.file.Files.write(directory.resolve(internal.replace('/', '.') + ".patched.class"), pair[1]);
+        } catch (java.io.IOException | RuntimeException unavailable) {
+            MyahLog.info("Hook diagnostic dump unavailable: " + unavailable.getClass().getSimpleName());
         }
     }
 
@@ -278,12 +314,25 @@ public final class LunarEventBridge implements ClassFileTransformer {
             net.minecraft.client.gui.GuiButton.class).invoke(gui, button);
     }
 
+    private volatile boolean capture;
+    private final java.util.Map<String, byte[][]> captured = new java.util.concurrent.ConcurrentHashMap<String, byte[][]>();
+
     @Override public byte[] transform(ClassLoader loader, String name, Class<?> type, ProtectionDomain domain, byte[] bytes) {
         if (loader != minecraftLoader) return null;
-        return patch(name, bytes, applied);
+        byte[] patched = patch(name, bytes, applied, minecraftLoader);
+        if (capture && patched != null) captured.put(name, new byte[][] {bytes.clone(), patched});
+        return patched;
     }
 
-    static byte[] patch(String className, byte[] bytes, Set<String> applied) {
+    static byte[] patch(String runtimeName, byte[] bytes, Set<String> applied) { return patch(runtimeName, bytes, applied, null); }
+
+    /**
+     * @param gameLoader resolves the client's types when frames must be recomputed (pre-Java-7 class files);
+     *                   {@code null} strips frames instead, which only suits isolated fixtures
+     */
+    static byte[] patch(String runtimeName, byte[] bytes, Set<String> applied, ClassLoader gameLoader) {
+        RuntimeMappings names = RuntimeMappings.get();
+        String className = names.mcpClass(runtimeName);
         if (!Arrays.asList("net/minecraft/client/Minecraft", "net/minecraft/client/gui/GuiIngame",
             "net/minecraft/client/renderer/EntityRenderer", "net/minecraft/client/network/NetHandlerPlayClient",
             "net/minecraft/client/entity/EntityPlayerSP", "net/minecraft/client/gui/GuiScreen",
@@ -295,7 +344,7 @@ public final class LunarEventBridge implements ClassFileTransformer {
         Set<String> changedHooks = new HashSet<String>();
         for (Object item : node.methods) {
             MethodNode method = (MethodNode) item;
-            String hook = hook(className, method.name, method.desc);
+            String hook = hook(className, names.mcpMethod(runtimeName, method.name, method.desc), names.mcpDescriptor(method.desc));
             if (hook == null) continue;
             if (hasRelay(method)) { applied.add(hook); continue; }
             if ("tick".equals(hook)) {
@@ -350,7 +399,7 @@ public final class LunarEventBridge implements ClassFileTransformer {
                         event.add(new InsnNode(Opcodes.DUP)); event.add(new VarInsnNode(Opcodes.ASTORE, arguments));
                         event.add(call("fire", "(Ljava/lang/String;" + OBJECT_ARRAY + ")V"));
                         code.add(event); code.add(new VarInsnNode(Opcodes.ALOAD, arguments)); code.add(new InsnNode(Opcodes.ICONST_1));
-                        code.add(new InsnNode(Opcodes.AALOAD)); code.add(new TypeInsnNode(Opcodes.CHECKCAST, "net/minecraft/util/IChatComponent"));
+                        code.add(new InsnNode(Opcodes.AALOAD)); code.add(new TypeInsnNode(Opcodes.CHECKCAST, RuntimeMappings.get().runtimeClass("net/minecraft/util/IChatComponent")));
                         method.instructions.insertBefore(instruction, code);
                     }
                     instruction = next;
@@ -362,7 +411,19 @@ public final class LunarEventBridge implements ClassFileTransformer {
             changed = true;
         }
         if (!changed) return null;
-        ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        ClassWriter writer;
+        if (gameLoader != null && (names.active() || node.version < Opcodes.V1_7)) {
+            // Badlion's agent rewrites these classes with its own frames, some of which drop every local
+            // before a return (valid for its code, but our hooks then read a parameter the frame says is
+            // gone). Java 6 classes would otherwise need stripped frames and the stricter inference
+            // verifier. Recompute every frame from the real data flow instead.
+            writer = new GameFrameWriter(gameLoader);
+        } else if (node.version >= Opcodes.V1_7) {
+            writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        } else {
+            stripFrames(node);
+            writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        }
         node.accept(writer);
         applied.addAll(changedHooks);
         return writer.toByteArray();
@@ -389,6 +450,21 @@ public final class LunarEventBridge implements ClassFileTransformer {
             if ("handleKeyboardInput".equals(name) && "()V".equals(descriptor)) return "keyInput";
         }
         return null;
+    }
+
+    /**
+     * Class files before Java 7 may omit stack map frames, and the hand-written F_SAME frames above would
+     * be an incomplete table there. Without any frames the JVM verifies these classes by type inference.
+     */
+    static void stripFrames(ClassNode node) {
+        for (Object item : node.methods) {
+            InsnList instructions = ((MethodNode) item).instructions;
+            for (AbstractInsnNode instruction = instructions.getFirst(); instruction != null;) {
+                AbstractInsnNode next = instruction.getNext();
+                if (instruction instanceof FrameNode) instructions.remove(instruction);
+                instruction = next;
+            }
+        }
     }
 
     private static boolean mouseLoop(MethodNode method) {
@@ -422,7 +498,9 @@ public final class LunarEventBridge implements ClassFileTransformer {
         for (AbstractInsnNode instruction = method.instructions.getFirst(); instruction != null; instruction = instruction.getNext()) {
             if (instruction instanceof MethodInsnNode) {
                 MethodInsnNode call = (MethodInsnNode) instruction;
-                if ("net/minecraft/network/PacketThreadUtil".equals(call.owner) && "checkThreadAndEnqueue".equals(call.name)) return instruction;
+                RuntimeMappings names = RuntimeMappings.get();
+                if ("net/minecraft/network/PacketThreadUtil".equals(names.mcpClass(call.owner))
+                    && "checkThreadAndEnqueue".equals(names.mcpMethod(call.owner, call.name, call.desc))) return instruction;
             }
         }
         return null;
@@ -479,7 +557,7 @@ public final class LunarEventBridge implements ClassFileTransformer {
         InsnList code = begin("chat", 1);
         argument(code, 0, 1);
         code.add(call("rewrite", "(Ljava/lang/String;" + OBJECT_ARRAY + ")Ljava/lang/Object;"));
-        code.add(new TypeInsnNode(Opcodes.CHECKCAST, "net/minecraft/network/play/server/S02PacketChat"));
+        code.add(new TypeInsnNode(Opcodes.CHECKCAST, RuntimeMappings.get().runtimeClass("net/minecraft/network/play/server/S02PacketChat")));
         code.add(new VarInsnNode(Opcodes.ASTORE, 1));
         code.add(new VarInsnNode(Opcodes.ALOAD, 1));
         LabelNode resume = new LabelNode();

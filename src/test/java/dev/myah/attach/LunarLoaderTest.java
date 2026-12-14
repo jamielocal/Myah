@@ -49,6 +49,31 @@ public final class LunarLoaderTest {
         } finally { Files.deleteIfExists(jar); }
     }
 
+    @Test public void routesTheBadlionRuntimeThroughTheIsolatedLoader() throws Exception {
+        Path jar = Files.createTempFile("myah-badlion-runtime", ".jar");
+        Manifest manifest = new Manifest();
+        manifest.getMainAttributes().put(Attributes.Name.MANIFEST_VERSION, "1.0");
+        manifest.getMainAttributes().putValue("Myah-Runtime", RuntimeAgent.BADLION_RUNTIME);
+        try {
+            try (JarOutputStream output = new JarOutputStream(Files.newOutputStream(jar), manifest)) {
+                for (String name : new String[] {"mcmod.info", "dev/myah/core/LunarBootstrap.class"}) {
+                    output.putNextEntry(new JarEntry(name)); output.closeEntry();
+                }
+            }
+            assertEquals(RuntimeAgent.BADLION_RUNTIME, RuntimeAgent.runtimeLabel(jar));
+            assertTrue(RuntimeAgent.isLunarJar(jar));
+        } finally { Files.deleteIfExists(jar); }
+    }
+
+    @Test public void findsMinecraftOnlyUnderTheNamesItsClientUses() {
+        assertNull(RuntimeAgent.gameMinecraft(new Class<?>[] {String.class}));
+        assertSame(net.minecraft.client.Minecraft.class, RuntimeAgent.gameMinecraft(new Class<?>[] {net.minecraft.client.Minecraft.class}));
+        assertFalse(RuntimeAgent.isBadlion(new Class<?>[] {String.class, net.minecraft.client.Minecraft.class}));
+        assertFalse(RuntimeAgent.isLaunchClassLoader(getClass().getClassLoader()));
+        assertTrue(RuntimeAgent.isBadlionGameLoader(ClassLoader.getSystemClassLoader()));
+        assertFalse(RuntimeAgent.isBadlionGameLoader(null));
+    }
+
     @Test public void disconnectedHooksPreserveVanillaChatAndGuiButtons() {
         LunarHookRelay.connect(null);
         Object packet = new Object();

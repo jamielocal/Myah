@@ -94,6 +94,13 @@ public final class AttachLauncherTest {
         AttachLauncher.checkPreviousInitialization("restart-required");
     }
 
+    @Test public void trustsTheAgentStatusOverAMisreportedJava8LoadError() {
+        assertTrue(AttachLauncher.acceptsMisreportedLoad("waiting"));
+        assertTrue(AttachLauncher.acceptsMisreportedLoad("ready"));
+        assertTrue(AttachLauncher.acceptsMisreportedLoad("failed"));
+        assertFalse("No status means the agent never ran", AttachLauncher.acceptsMisreportedLoad(null));
+    }
+
     @Test public void requiresARestartInsteadOfClaimingToReplaceLoadedClasses() {
         assertEquals("restart-required", RuntimeAgent.existingBuildStatus("new.jar", "old.jar"));
         assertEquals("restart-required", RuntimeAgent.existingBuildStatus("new.jar", null));

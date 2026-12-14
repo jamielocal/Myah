@@ -19,7 +19,6 @@ public final class HackerAlertService {
     public HackerAlertService(MyahConfig config, NotificationManager notifications) { this.config = config; this.notifications = notifications; }
     public void inspect(TrackedPlayer player, boolean defaultSkin) {
         HackerRisk risk = HackerRisk.evaluate(player.getName(), player.getStats(), defaultSkin, System.currentTimeMillis());
-        player.setHackerRisk(risk);
         if (!config.detection.hackerAlert || !risk.isAdvisory()) return;
         if (!firstNotice(player.getUuid())) return;
         String reason = risk.getReasons().isEmpty() ? "statistical indicators" : risk.getReasons().get(0);

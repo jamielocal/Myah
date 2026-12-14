@@ -26,7 +26,6 @@ public final class Notification {
     public String getMessage() { return message; }
     public NotificationType getType() { return type; }
     public long getCreatedAt() { return createdAt; }
-    public long getDurationMs() { return durationMs; }
     public String getDuplicateKey() { return duplicateKey; }
     public boolean isToggle() { return toggle; }
     public boolean expired(long now) { return now - createdAt > durationMs + 220L; }

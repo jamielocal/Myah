@@ -97,7 +97,6 @@ public final class CosmeticUnlocker {
         return config.cosmetics.unlockAll || unlocked.contains(id);
     }
 
-    public boolean ownsById(Integer id) { return id != null && owns(id.intValue()); }
 
     public Integer equippedId(String slot) { return equipped.get(normalizeSlot(slot)); }
 

@@ -2,7 +2,6 @@ package dev.myah.render.hud;
 
 import dev.myah.config.MyahConfig;
 import dev.myah.player.ResourceCounter;
-import dev.myah.render.RenderPrimitives;
 import dev.myah.render.font.FontManager;
 import dev.myah.render.font.QuicksandFontRenderer;
 import net.minecraft.client.Minecraft;

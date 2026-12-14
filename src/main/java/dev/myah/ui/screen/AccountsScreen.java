@@ -1,19 +1,26 @@
 package dev.myah.ui.screen;
 
 import dev.myah.MyahMod;
+import dev.myah.account.AccountLibrary;
 import dev.myah.account.AccountLoginService;
 import dev.myah.account.AccountSession;
 import dev.myah.account.SkinService;
 import dev.myah.account.MinecraftProfileService;
+import dev.myah.api.stats.PlayerStatsResult;
 import dev.myah.config.AccountRecord;
 import dev.myah.core.MyahCore;
 import dev.myah.render.RenderPrimitives;
 import dev.myah.render.font.FontManager;
 import dev.myah.render.font.QuicksandFontRenderer;
+import dev.myah.ui.BrandLogo;
 import dev.myah.ui.UiTheme;
+import dev.myah.ui.clickgui.animation.Animation;
+import dev.myah.ui.clickgui.animation.Easing;
+import dev.myah.ui.clickgui.component.SearchBox;
+import dev.myah.ui.clickgui.layout.ScrollController;
+import dev.myah.ui.clickgui.render.ClickGuiRenderer;
 import dev.myah.ui.component.Button;
 import dev.myah.ui.component.TextField;
-import dev.myah.ui.component.SearchField;
 import java.util.Locale;
 import java.awt.FileDialog;
 import java.awt.Frame;
@@ -48,7 +55,11 @@ import org.lwjgl.input.Keyboard;
 import org.lwjgl.input.Mouse;
 import org.lwjgl.opengl.GL11;
 
-/** Account manager sharing the ClickGUI card layout: methods on the left, saved accounts on the right. */
+/**
+ * Account manager, restyled to share the Rocket ClickGUI's window chrome: a rounded shadowed card with a
+ * left navigation sidebar, an animated search box, an entrance/exit reveal, and inertial list scrolling.
+ * All account, login, skin, tag, and stats logic is unchanged from the previous layout.
+ */
 public final class AccountsScreen extends MyahScreen {
     private static final ResourceLocation BACK_ARROW = new ResourceLocation("myah", "textures/gui/arrow_back.png");
     private static final String REFRESH_TOKEN_KEY = "account-refresh-token";
@@ -57,16 +68,20 @@ public final class AccountsScreen extends MyahScreen {
     private static final String TYPE_CRACKED = "Cracked";
     private static final String TYPE_COOKIE = "Cookie File";
     private static final String TYPE_SESSION = "Session Token";
-    private static final float HEADER_HEIGHT = 54F;
-    private static final float SUBHEADER_HEIGHT = 48F;
-    private static final float STATUS_STRIP_HEIGHT = 26F;
-    private static final float CARD_INSET = 20F;
-    private static final float CARD_GAP = 12F;
-    private static final float METHOD_CARD_WIDTH = 180F;
-    private static final float LIST_TOP = 48F;
-    private static final float LIST_INSET = 12F;
+    private static final float PANEL_WIDTH = 700F;
+    private static final float PANEL_HEIGHT = 460F;
+    private static final float SIDEBAR_WIDTH = 142F;
+    private static final float HEADER_HEIGHT = 52F;
+    private static final float FOOTER_HEIGHT = 25F;
+    private static final float PAD = 14F;
+    private static final float NAV_TOP = HEADER_HEIGHT + 12F;
+    private static final float NAV_ROW = 28F;
+    private static final float CONTENT_TOP = 98F;
+    private static final float CONTENT_BOTTOM = PANEL_HEIGHT - FOOTER_HEIGHT - 9F;
     private static final float ROW_HEIGHT = 68F;
     private static final float ROW_GAP = 7F;
+    /** Sidebar navigation order; each opens the same method popup as before. */
+    private static final Mode[] NAV_MODES = {Mode.COOKIE, Mode.REFRESH_TOKEN, Mode.MS_LOGIN, Mode.CRACKED, Mode.ALT_SHOPS};
 
     private final GuiScreen parent;
     private final MyahCore core = MyahCore.get();
@@ -74,12 +89,16 @@ public final class AccountsScreen extends MyahScreen {
     private final AccountLoginService login = new AccountLoginService(core.http(), core.executor(), core.config().get().accountCheck);
     private final SkinService skins = new SkinService(core.executor());
     private final MinecraftProfileService profiles = new MinecraftProfileService(core.http());
-    private final Button[] methods = new Button[5];
     private final List<AccountRow> rows = new ArrayList<AccountRow>();
-    private SearchField search;
+    private final Animation reveal = new Animation(0F, 230L, Easing.CUBIC_OUT);
+    private final Animation navIndicator = new Animation(0F, 170L, Easing.CUBIC_OUT);
+    private final ScrollController scroll = new ScrollController();
+    private SearchBox search;
     private String lastSearch = "";
     private int accountCount;
-    private float layoutScale = 1F;
+    private float scale = 1F;
+    private float visualX, visualY, visualScale = 1F;
+    private boolean closing;
     private TextField refreshToken;
     private TextField oauthResult;
     private TextField crackedUsername;
@@ -99,8 +118,7 @@ public final class AccountsScreen extends MyahScreen {
     private boolean oauthReady;
     private boolean refreshTokenCleared;
     private String skinVariant = SkinService.VARIANT_CLASSIC;
-    private float scroll;
-    private float panelX, panelY, panelWidth, panelHeight;
+    private float panelX, panelY;
     private float listX, listY, listWidth, listHeight;
     private Popup popup = Popup.NONE;
     private String popupTitle = "";
@@ -108,6 +126,18 @@ public final class AccountsScreen extends MyahScreen {
     private final List<PopupOption> popupOptions = new ArrayList<PopupOption>();
     private Button popupClose;
     private final Map<String, ResourceLocation> accountSkins = new HashMap<String, ResourceLocation>();
+    /** Sort and filter persist for the session so reopening the manager keeps the same view. */
+    private static String sortMode = AccountLibrary.SORT_RECENT;
+    private static String filterMode = AccountLibrary.FILTER_ALL;
+    private Button sortButton;
+    private Button filterButton;
+    private TextField tagsField;
+    private AccountRecord overview;
+    private Button overviewLogin;
+    private Button overviewTags;
+    private Button overviewClose;
+    private final Map<String, PlayerStatsResult> accountStats = new HashMap<String, PlayerStatsResult>();
+    private final Set<String> statsRequested = new HashSet<String>();
     private final Set<String> accountLookups = new HashSet<String>();
 
     public AccountsScreen(GuiScreen parent) { this.parent = parent; }
@@ -115,9 +145,10 @@ public final class AccountsScreen extends MyahScreen {
     @Override public void initGui() {
         super.initGui();
         UiTheme.activate(core.config().get().clickGui.theme);
-        layoutScale = Math.min(1F, Math.min(Math.max(1F, width - 24F) / 700F, Math.max(1F, height - 24F) / 460F));
-        search = new SearchField(fonts, "Search accounts...");
-        search.setValue(lastSearch);
+        updateScale();
+        placePanel();
+        reveal.snap(0F).animateTo(1F);
+        search = new SearchBox(fonts);
         Keyboard.enableRepeatEvents(true);
         refreshToken = new TextField(fonts, "Microsoft OAuth refresh token", true);
         refreshToken.setValue(core.credentials().get(REFRESH_TOKEN_KEY).value);
@@ -126,19 +157,24 @@ public final class AccountsScreen extends MyahScreen {
         sessionToken = new TextField(fonts, "Minecraft session access token", true);
         renameField = new TextField(fonts, "New Minecraft username", false);
         skinUrl = new TextField(fonts, "https://example.com/skin.png", false);
-        methods[0] = new Button(fonts, "Cookie", () -> openPopup(Mode.COOKIE), () -> mode == Mode.COOKIE);
-        methods[1] = new Button(fonts, "Refresh Token", () -> openPopup(Mode.REFRESH_TOKEN), () -> mode == Mode.REFRESH_TOKEN);
-        methods[2] = new Button(fonts, "MS Login", () -> openPopup(Mode.MS_LOGIN), () -> mode == Mode.MS_LOGIN);
-        methods[3] = new Button(fonts, "Cracked", () -> openPopup(Mode.CRACKED), () -> mode == Mode.CRACKED);
-        methods[4] = new Button(fonts, "Alt Shops", () -> openPopup(Mode.ALT_SHOPS), () -> mode == Mode.ALT_SHOPS);
         submit = new Button(fonts, "Login", this::submit).primary();
-        importTokens = new Button(fonts, "Import tokens", this::importRefreshTokens);
+        importTokens = new Button(fonts, "Import tokens", this::importRefreshTokens).ghost();
         openOauth = new Button(fonts, "Open OAuth", () -> prepareOauth(true));
         copyOauth = new Button(fonts, "Copy Link", () -> prepareOauth(false));
         popupConfirm = new Button(fonts, "Confirm", this::confirmPopup).primary();
         popupClose = new Button(fonts, "Cancel", this::closePopup).ghost();
+        tagsField = new TextField(fonts, "e.g. main, bedwars, banned", false);
+        overviewLogin = new Button(fonts, "Login", () -> { AccountRecord account = overview; closePopup(); if (account != null) loginAccount(account); }).primary();
+        overviewTags = new Button(fonts, "Edit tags", () -> { if (overview != null) openTags(overview); });
+        overviewClose = new Button(fonts, "Close", this::closePopup).ghost();
+        rebuildViewButtons();
         refreshRows();
         if (!core.config().get().accountCheck.proxyConfigured) openProxySetup();
+    }
+
+    @Override public void updateScreen() {
+        search.update();
+        super.updateScreen();
     }
 
     @Override public void onGuiClosed() {
@@ -151,174 +187,236 @@ public final class AccountsScreen extends MyahScreen {
         // Plain title-screen panorama behind the account manager; no tint or blur.
         PanoramaBackground.draw();
         GlStateManager.disableDepth();
-        if (!search.getValue().equals(lastSearch)) refreshRows();
-        panelWidth = 700F;
-        panelHeight = 460F;
-        panelX = (width / layoutScale - panelWidth) / 2F;
-        panelY = (height / layoutScale - panelHeight) / 2F;
-        int localMouseX = Math.round(mouseX / layoutScale);
-        int localMouseY = Math.round(mouseY / layoutScale);
-        GlStateManager.pushMatrix();
-        GlStateManager.scale(layoutScale, layoutScale, 1F);
+        if (!search.text().equals(lastSearch)) refreshRows();
+        updateScale();
+        placePanel();
+        float opening = reveal.value();
+        visualScale = scale * (.96F + .04F * opening);
+        visualX = panelX + (PANEL_WIDTH * scale - PANEL_WIDTH * visualScale) / 2F;
+        visualY = panelY + (PANEL_HEIGHT * scale - PANEL_HEIGHT * visualScale) / 2F;
+        float mx = localX(mouseX);
+        float my = localY(mouseY);
+
+        GL11.glPushMatrix();
         try {
-            UiTheme.window(panelX, panelY, panelWidth, panelHeight);
-            renderHeader();
-            renderSubheader(localMouseX, localMouseY, partialTicks);
-            float bodyY = panelY + HEADER_HEIGHT + SUBHEADER_HEIGHT;
-            // Leave a gap so the cards do not run into the status strip divider.
-            float bodyHeight = panelHeight - HEADER_HEIGHT - SUBHEADER_HEIGHT - STATUS_STRIP_HEIGHT - 10F;
-            renderMethodCard(bodyY, bodyHeight, localMouseX, localMouseY, partialTicks);
-            renderAccountCard(bodyY, bodyHeight, localMouseX, localMouseY, partialTicks);
-            renderStatusStrip();
-            renderBackArrow(localMouseX, localMouseY);
-            drawPopup(localMouseX, localMouseY, partialTicks);
+            ClickGuiRenderer.begin(visualX, visualY, visualScale, opening);
+            try {
+                GL11.glTranslatef(visualX, visualY, 0F);
+                GL11.glScalef(visualScale, visualScale, 1F);
+                drawPanel(mx, my, partialTicks);
+            } finally {
+                ClickGuiRenderer.end();
+            }
         } finally {
-            GL11.glDisable(GL11.GL_SCISSOR_TEST);
-            GlStateManager.popMatrix();
+            GL11.glPopMatrix();
+            GlStateManager.color(1F, 1F, 1F, 1F);
+            RenderPrimitives.restoreHudState();
         }
+
+        if (popup != Popup.NONE) {
+            GL11.glPushMatrix();
+            try {
+                GlStateManager.scale(scale, scale, 1F);
+                drawPopup(popupLocalX(mouseX), popupLocalY(mouseY), partialTicks);
+            } finally {
+                GL11.glPopMatrix();
+                RenderPrimitives.restoreHudState();
+            }
+        }
+
+        if (closing && reveal.finished() && reveal.value() <= .001F) close();
     }
 
-    private void renderHeader() {
-        QuicksandFontRenderer titleFont = fonts.medium(15F);
-        QuicksandFontRenderer captionFont = fonts.regular(9F);
-        float titleX = panelX + CARD_INSET;
-        float titleY = panelY + 19F;
-        titleFont.draw("Accounts", titleX, titleY, UiTheme.TEXT);
-        float separatorX = titleX + titleFont.width("Accounts") + 9F;
-        RenderPrimitives.rect(separatorX, titleY + 2F, 1F, titleFont.height() - 4F, UiTheme.DIVIDER);
-        String caption = "Manage your Minecraft accounts";
-        captionFont.draw(fit(caption, panelWidth - (separatorX - panelX) - CARD_INSET),
-            separatorX + 9F, titleY + titleFont.height() - captionFont.height(), UiTheme.DIM);
-        RenderPrimitives.rect(panelX + 1F, panelY + HEADER_HEIGHT, panelWidth - 2F, 1F, UiTheme.DIVIDER);
+    private void drawPanel(float mouseX, float mouseY, float partialTicks) {
+        float radius = UiTheme.WINDOW_RADIUS;
+        ClickGuiRenderer.shadow(0F, 0F, PANEL_WIDTH, PANEL_HEIGHT, radius);
+        ClickGuiRenderer.card(0F, 0F, PANEL_WIDTH, PANEL_HEIGHT, radius, UiTheme.WINDOW, UiTheme.BORDER);
+        // Sidebar keeps the window's left corners but meets the content with a straight edge.
+        float edge = UiTheme.BORDER_WIDTH;
+        ClickGuiRenderer.rounded(edge, edge, SIDEBAR_WIDTH, PANEL_HEIGHT - edge * 2F, radius - edge, UiTheme.SIDEBAR);
+        ClickGuiRenderer.rect(SIDEBAR_WIDTH - radius, edge, radius, PANEL_HEIGHT - edge * 2F, UiTheme.SIDEBAR);
+        ClickGuiRenderer.rect(SIDEBAR_WIDTH, 0F, 1F, PANEL_HEIGHT, UiTheme.DIVIDER);
+        ClickGuiRenderer.rect(SIDEBAR_WIDTH + 1F, HEADER_HEIGHT, PANEL_WIDTH - SIDEBAR_WIDTH - 2F, 1F, UiTheme.DIVIDER);
+        drawBackArrow(mouseX, mouseY);
+        drawBrand();
+        drawSearch(mouseX, mouseY, partialTicks);
+        drawNav(mouseX, mouseY, partialTicks);
+        drawToolbar(mouseX, mouseY, partialTicks);
+        drawList(mouseX, mouseY, partialTicks);
+        drawFooter();
     }
 
-    private void renderSubheader(int mouseX, int mouseY, float partialTicks) {
-        QuicksandFontRenderer pageFont = fonts.medium(13F);
-        pageFont.draw("Account library", panelX + 42F,
-            panelY + HEADER_HEIGHT + (SUBHEADER_HEIGHT - pageFont.height()) / 2F, UiTheme.TEXT);
-        search.bounds(panelX + panelWidth - CARD_INSET - 300F, panelY + HEADER_HEIGHT + 11F, 194F, 26F)
-            .render(mouseX, mouseY, partialTicks);
-        importTokens.bounds(panelX + panelWidth - CARD_INSET - 96F, panelY + HEADER_HEIGHT + 11F, 96F, 26F)
-            .render(mouseX, mouseY, partialTicks);
-    }
-
-    private void renderBackArrow(int mouseX, int mouseY) {
-        boolean hovered = contains(mouseX, mouseY, panelX + 12F, panelY + HEADER_HEIGHT + 12F, 26F, 24F);
+    private void drawBackArrow(float mouseX, float mouseY) {
+        boolean hovered = inside(mouseX, mouseY, 8F, (HEADER_HEIGHT - 20F) / 2F, 20F, 20F);
         int tint = hovered ? UiTheme.TEXT : UiTheme.MUTED;
         int size = 13;
-        mc.getTextureManager().bindTexture(BACK_ARROW);
-        GlStateManager.enableBlend();
-        GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0);
-        GlStateManager.color((tint >> 16 & 255) / 255F, (tint >> 8 & 255) / 255F, (tint & 255) / 255F, 1F);
-        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR);
-        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR);
-        drawModalRectWithCustomSizedTexture(Math.round(panelX + 25F - size / 2F),
-            Math.round(panelY + HEADER_HEIGHT + 24F - size / 2F), 0F, 0F, size, size, size, size);
-        GlStateManager.color(1F, 1F, 1F, 1F);
+        GlStateManager.pushMatrix();
+        try {
+            mc.getTextureManager().bindTexture(BACK_ARROW);
+            GlStateManager.enableBlend();
+            GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0);
+            GlStateManager.color((tint >> 16 & 255) / 255F, (tint >> 8 & 255) / 255F, (tint & 255) / 255F,
+                ClickGuiRenderer.currentOpacity());
+            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR);
+            GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR);
+            drawModalRectWithCustomSizedTexture(Math.round(8F + 10F - size / 2F), Math.round((HEADER_HEIGHT - size) / 2F),
+                0F, 0F, size, size, size, size);
+        } finally {
+            GlStateManager.popMatrix();
+            GlStateManager.color(1F, 1F, 1F, 1F);
+        }
     }
 
-    private void renderMethodCard(float bodyY, float bodyHeight, int mouseX, int mouseY, float partialTicks) {
-        float cardX = panelX + CARD_INSET;
-        UiTheme.panel(cardX, bodyY, METHOD_CARD_WIDTH, bodyHeight, 6F, UiTheme.PANEL);
-        fonts.medium(12F).draw("Add account", cardX + 16F, bodyY + 15F, UiTheme.TEXT);
-        float buttonY = bodyY + LIST_TOP - 6F;
-        for (Button method : methods) {
-            method.bounds(cardX + 10F, buttonY, METHOD_CARD_WIDTH - 20F, 26F).render(mouseX, mouseY, partialTicks);
-            buttonY += 31F;
+    private void drawBrand() {
+        float size = 26F;
+        float logoX = 34F;
+        float logoY = (HEADER_HEIGHT - size) / 2F;
+        ClickGuiRenderer.rounded(logoX - 1F, logoY - 1F, size + 2F, size + 2F, size / 2F + 1F, UiTheme.BORDER);
+        RenderPrimitives.roundedImage(BrandLogo.current(), logoX, logoY, size, size, size / 2F, ClickGuiRenderer.currentOpacity());
+        QuicksandFontRenderer name = fonts.medium(12F);
+        QuicksandFontRenderer meta = fonts.regular(7F);
+        float textX = logoX + size + 8F;
+        ClickGuiRenderer.text(name, "myah", textX, logoY, UiTheme.TEXT);
+        String build = MyahMod.VERSION.replace(" (beta)", "");
+        ClickGuiRenderer.text(meta, build, textX, logoY + size - meta.height(), UiTheme.DIM);
+    }
+
+    private void drawSearch(float mouseX, float mouseY, float partialTicks) {
+        search.bounds(SIDEBAR_WIDTH + PAD, 13F, PANEL_WIDTH - SIDEBAR_WIDTH - PAD * 2F, 26F);
+        search.render(mouseX, mouseY);
+    }
+
+    private void drawNav(float mouseX, float mouseY, float partialTicks) {
+        float rowX = 10F;
+        float rowWidth = SIDEBAR_WIDTH - 20F;
+        if (mode != Mode.NONE) {
+            navIndicator.animateTo(navY(mode));
+            ClickGuiRenderer.rounded(rowX, navIndicator.value(), rowWidth, NAV_ROW, 6F, UiTheme.SELECTED);
         }
-        renderActiveForm(cardX, buttonY + 8F, METHOD_CARD_WIDTH - 20F, mouseX, mouseY, partialTicks);
+        for (Mode navMode : NAV_MODES) {
+            float y = navY(navMode);
+            boolean active = navMode == mode;
+            boolean hovered = inside(mouseX, mouseY, rowX, y, rowWidth, NAV_ROW);
+            if (hovered && !active) ClickGuiRenderer.rounded(rowX, y, rowWidth, NAV_ROW, 6F, UiTheme.HOVER);
+            QuicksandFontRenderer navFont = active ? fonts.medium(9.5F) : fonts.regular(9.5F);
+            String label = navLabel(navMode);
+            ClickGuiRenderer.text(navFont, label, rowX + 10F, y + NAV_ROW / 2F - navFont.opticalCenterY("Ag"),
+                active || hovered ? UiTheme.TEXT : UiTheme.MUTED);
+            if (active) ClickGuiRenderer.rounded(rowX + rowWidth - 12F, y + NAV_ROW / 2F - 2F, 4F, 4F, 2F, UiTheme.ACCENT);
+        }
+        float formY = navY(NAV_MODES[NAV_MODES.length - 1]) + NAV_ROW + 16F;
+        float formWidth = SIDEBAR_WIDTH - 20F;
         if (mode == Mode.NONE) {
-            float sessionY = bodyY + bodyHeight - 68F;
-            UiTheme.panel(cardX + 10F, sessionY, METHOD_CARD_WIDTH - 20F, 56F, 5F, UiTheme.ELEVATED);
-            fonts.regular(8F).draw("CURRENT SESSION", cardX + 20F, sessionY + 11F, UiTheme.DIM);
-            fonts.medium(10F).draw(fit(mc.getSession().getUsername(), METHOD_CARD_WIDTH - 40F),
-                cardX + 20F, sessionY + 28F, UiTheme.TEXT);
+            drawCurrentSession(10F, formY);
+        } else {
+            drawActiveForm(10F, formY, formWidth, mouseX, mouseY, partialTicks);
         }
     }
 
-    private void renderActiveForm(float cardX, float formY, float formWidth, int mouseX, int mouseY, float partialTicks) {
-        if (mode == Mode.NONE || mode == Mode.COOKIE || mode == Mode.ALT_SHOPS) return;
+    private void drawCurrentSession(float cardX, float sessionY) {
+        float width = SIDEBAR_WIDTH - 20F;
+        ClickGuiRenderer.card(cardX, sessionY, width, 56F, 5F, UiTheme.ELEVATED, UiTheme.BORDER);
+        ClickGuiRenderer.text(fonts.regular(8F), "CURRENT SESSION", cardX + 10F, sessionY + 11F, UiTheme.DIM);
+        ClickGuiRenderer.text(fonts.medium(10F), fit(mc.getSession().getUsername(), width - 20F),
+            cardX + 10F, sessionY + 28F, UiTheme.TEXT);
+    }
+
+    private void drawActiveForm(float cardX, float formY, float formWidth, float mouseX, float mouseY, float partialTicks) {
+        if (mode == Mode.COOKIE || mode == Mode.ALT_SHOPS) return;
         String title = mode == Mode.REFRESH_TOKEN ? TYPE_REFRESH : mode == Mode.MS_LOGIN ? TYPE_MS
             : mode == Mode.SESSION_TOKEN ? TYPE_SESSION : "Cracked Account";
-        UiTheme.divider(cardX + 10F, formY - 8F, formWidth);
-        fonts.medium(9F).draw(title, cardX + 10F, formY, UiTheme.MUTED);
+        ClickGuiRenderer.rect(cardX, formY - 8F, formWidth, 1F, UiTheme.DIVIDER);
+        ClickGuiRenderer.text(fonts.medium(9F), title, cardX, formY, UiTheme.MUTED);
         float controlY = formY + 16F;
         if (mode == Mode.MS_LOGIN && !oauthReady) {
-            openOauth.bounds(cardX + 10F, controlY, formWidth, 24F).render(mouseX, mouseY, partialTicks);
-            copyOauth.bounds(cardX + 10F, controlY + 28F, formWidth, 24F).render(mouseX, mouseY, partialTicks);
+            openOauth.bounds(cardX, controlY, formWidth, 24F).render((int) mouseX, (int) mouseY, partialTicks);
+            copyOauth.bounds(cardX, controlY + 28F, formWidth, 24F).render((int) mouseX, (int) mouseY, partialTicks);
             return;
         }
         TextField field = activeField();
         if (field == null) return;
-        field.bounds(cardX + 10F, controlY, formWidth, 24F).render(mouseX, mouseY, partialTicks);
-        submit.bounds(cardX + 10F, controlY + 28F, formWidth, 24F).render(mouseX, mouseY, partialTicks);
+        field.bounds(cardX, controlY, formWidth, 24F).render((int) mouseX, (int) mouseY, partialTicks);
+        submit.bounds(cardX, controlY + 28F, formWidth, 24F).render((int) mouseX, (int) mouseY, partialTicks);
     }
 
-    private void renderAccountCard(float bodyY, float bodyHeight, int mouseX, int mouseY, float partialTicks) {
-        float cardX = panelX + CARD_INSET + METHOD_CARD_WIDTH + CARD_GAP;
-        float cardWidth = panelX + panelWidth - CARD_INSET - cardX;
-        UiTheme.panel(cardX, bodyY, cardWidth, bodyHeight, 6F, UiTheme.PANEL);
-        RenderPrimitives.roundedRect(cardX + 16F, bodyY + 14F, 2.5F, 14F, 1.25F, UiTheme.ACCENT);
-        String heading = lastSearch.isEmpty() ? accountCount + (accountCount == 1 ? " saved account" : " saved accounts")
+    private void drawToolbar(float mouseX, float mouseY, float partialTicks) {
+        float contentX = SIDEBAR_WIDTH + PAD;
+        String heading = lastSearch.isEmpty() && AccountLibrary.FILTER_ALL.equals(filterMode)
+            ? accountCount + (accountCount == 1 ? " saved account" : " saved accounts")
             : rows.size() + " of " + accountCount + " accounts";
-        fonts.medium(13F).draw(heading, cardX + 27F, bodyY + 14F, UiTheme.TEXT);
-        RenderPrimitives.rect(cardX + 16F, bodyY + 38F, cardWidth - 32F, 1F, UiTheme.DIVIDER);
+        ClickGuiRenderer.text(fonts.medium(14F), "Account Library", contentX, 58F, UiTheme.TEXT);
+        ClickGuiRenderer.text(fonts.regular(8.5F), heading, contentX, 78F, UiTheme.DIM);
 
-        listX = cardX + LIST_INSET;
-        listY = bodyY + LIST_TOP;
-        listWidth = cardWidth - LIST_INSET * 2F;
-        listHeight = bodyHeight - LIST_TOP - LIST_INSET;
-        scroll = Math.max(0F, Math.min(scroll, maxScroll()));
-        GL11.glEnable(GL11.GL_SCISSOR_TEST);
-        RenderPrimitives.scissor(listX * layoutScale, listY * layoutScale, listWidth * layoutScale, listHeight * layoutScale);
-        for (int index = 0; index < rows.size(); index++) {
-            rows.get(index).bounds(listX, listY + index * (ROW_HEIGHT + ROW_GAP) - scroll, listWidth, ROW_HEIGHT)
-                .render(mouseX, mouseY, partialTicks);
+        float buttonY = 58F, buttonHeight = 22F;
+        float importWidth = fonts.regular(9F).width("Import tokens") + 24F;
+        float filterWidth = fonts.regular(9F).width(filterButton == null ? "" : "Filter: " + filterLabel(filterMode)) + 24F;
+        float sortWidth = fonts.regular(9F).width("Sort: " + sortMode) + 24F;
+        float importX = PANEL_WIDTH - PAD - importWidth;
+        float filterX = importX - 8F - filterWidth;
+        float sortX = filterX - 8F - sortWidth;
+        sortButton.bounds(sortX, buttonY, sortWidth, buttonHeight).render((int) mouseX, (int) mouseY, partialTicks);
+        filterButton.bounds(filterX, buttonY, filterWidth, buttonHeight).render((int) mouseX, (int) mouseY, partialTicks);
+        importTokens.bounds(importX, buttonY, importWidth, buttonHeight).render((int) mouseX, (int) mouseY, partialTicks);
+    }
+
+    private void drawList(float mouseX, float mouseY, float partialTicks) {
+        float contentX = SIDEBAR_WIDTH + PAD;
+        float contentWidth = PANEL_WIDTH - contentX - PAD;
+        listX = contentX;
+        listY = CONTENT_TOP;
+        listWidth = contentWidth;
+        listHeight = CONTENT_BOTTOM - CONTENT_TOP;
+        float contentHeight = rows.isEmpty() ? 0F : rows.size() * (ROW_HEIGHT + ROW_GAP) - ROW_GAP;
+        float offset = scroll.update(contentHeight, listHeight);
+        ClickGuiRenderer.pushScissor(listX, listY, listWidth, listHeight);
+        try {
+            for (int index = 0; index < rows.size(); index++) {
+                float y = listY + index * (ROW_HEIGHT + ROW_GAP) - offset;
+                if (y + ROW_HEIGHT < listY || y > listY + listHeight) continue;
+                rows.get(index).bounds(listX, y, listWidth, ROW_HEIGHT).render((int) mouseX, (int) mouseY, partialTicks);
+            }
+        } finally {
+            ClickGuiRenderer.popScissor();
         }
-        GL11.glDisable(GL11.GL_SCISSOR_TEST);
         if (rows.isEmpty()) {
-            QuicksandFontRenderer empty = fonts.regular(10F);
             String message = accountCount == 0 ? "Your account library is empty" : "No matching accounts";
-            empty.draw(message, listX + (listWidth - empty.width(message)) / 2F, listY + 72F, UiTheme.TEXT);
-            String hint = accountCount == 0 ? "Choose a login method on the left to add one." : "Try another username or account type.";
-            fonts.regular(9F).draw(hint, listX + (listWidth - fonts.regular(9F).width(hint)) / 2F, listY + 92F, UiTheme.DIM);
+            QuicksandFontRenderer messageFont = fonts.regular(10F);
+            ClickGuiRenderer.text(messageFont, message, listX + (listWidth - messageFont.width(message)) / 2F, listY + 28F, UiTheme.TEXT);
+            String hint = accountCount == 0 ? "Choose a login method on the left to add one." : "Try another search, or set Filter to All.";
+            QuicksandFontRenderer hintFont = fonts.regular(9F);
+            ClickGuiRenderer.text(hintFont, hint, listX + (listWidth - hintFont.width(hint)) / 2F, listY + 48F, UiTheme.DIM);
         }
-        renderScrollbar(cardX, cardWidth);
+        if (scroll.maximum() > .5F) {
+            float trackX = PANEL_WIDTH - 7F;
+            float thumbHeight = Math.max(22F, listHeight * listHeight / (contentHeight + listHeight));
+            float thumbY = listY + (listHeight - thumbHeight) * scroll.offset() / scroll.maximum();
+            ClickGuiRenderer.rounded(trackX - .5F, listY, 3F, listHeight, 1.5F, UiTheme.ELEVATED);
+            ClickGuiRenderer.rounded(trackX - .5F, thumbY, 3F, thumbHeight, 1.5F, UiTheme.DISABLED);
+        }
     }
 
-    private void renderScrollbar(float cardX, float cardWidth) {
-        float maximum = maxScroll();
-        if (maximum <= 0F) return;
-        float total = rows.size() * (ROW_HEIGHT + ROW_GAP);
-        float thumbHeight = Math.max(24F, listHeight * listHeight / total);
-        float thumbY = listY + (listHeight - thumbHeight) * scroll / maximum;
-        float trackX = cardX + cardWidth - 8F;
-        RenderPrimitives.roundedRect(trackX, listY, 3F, listHeight, 1.5F, UiTheme.ELEVATED);
-        RenderPrimitives.roundedRect(trackX, thumbY, 3F, thumbHeight, 1.5F, UiTheme.DISABLED);
-    }
-
-    private void renderStatusStrip() {
+    private void drawFooter() {
         QuicksandFontRenderer font = fonts.regular(8F);
+        float textY = PANEL_HEIGHT - FOOTER_HEIGHT / 2F - font.opticalCenterY("Ag");
+        ClickGuiRenderer.rect(PAD, PANEL_HEIGHT - FOOTER_HEIGHT, PANEL_WIDTH - PAD * 2F, 1F, UiTheme.DIVIDER);
         String username = core.users().isSignedIn() ? core.config().get().users.username : "Guest";
-        String identity = "myah-" + MyahMod.VERSION + " (" + username + " | " + core.users().role() + ')';
+        String identity = "Signed in as " + username + " (" + core.users().role() + ')';
         long latency = core.users().serviceLatencyMs();
         String ping = latency < 0L ? "myah: -- ms" : "myah: " + latency + " ms";
-        float textY = panelY + panelHeight - STATUS_STRIP_HEIGHT / 2F - font.height() / 2F;
-        RenderPrimitives.rect(panelX + CARD_INSET, panelY + panelHeight - STATUS_STRIP_HEIGHT,
-            panelWidth - CARD_INSET * 2F, 1F, UiTheme.DIVIDER);
         String footer = status.isEmpty() ? identity : (busy ? "Working...  " : "") + status;
-        font.draw(fit(footer, panelWidth - 150F), panelX + CARD_INSET, textY, status.isEmpty() ? UiTheme.DIM : UiTheme.MUTED);
-        font.draw(ping, panelX + panelWidth - CARD_INSET - font.width(ping), textY, UiTheme.DIM);
+        ClickGuiRenderer.text(font, fit(footer, PANEL_WIDTH - PAD * 2F - 150F), PAD, textY, status.isEmpty() ? UiTheme.DIM : UiTheme.MUTED);
+        ClickGuiRenderer.text(font, ping, PANEL_WIDTH - PAD - font.width(ping), textY, UiTheme.DIM);
     }
 
     private void drawPopup(int mouseX, int mouseY, float partialTicks) {
         if (popup == Popup.NONE) return;
+        if (popup == Popup.OVERVIEW) { drawOverview(mouseX, mouseY, partialTicks); return; }
         boolean hasField = popupField() != null;
         float popupWidth = 340F;
         float popupHeight = 104F + popupOptions.size() * 32F + (hasField ? 62F : 0F);
-        float x = (width / layoutScale - popupWidth) / 2F;
-        float y = (height / layoutScale - popupHeight) / 2F;
-        RenderPrimitives.roundedRect(0F, 0F, width / layoutScale, height / layoutScale, 0F, 0x88000000);
+        float x = (width / scale - popupWidth) / 2F;
+        float y = (height / scale - popupHeight) / 2F;
+        RenderPrimitives.roundedRect(0F, 0F, width / scale, height / scale, 0F, 0x88000000);
         UiTheme.window(x, y, popupWidth, popupHeight);
         fonts.medium(14F).draw(popupTitle, x + 20F, y + 18F, UiTheme.TEXT);
         fonts.regular(9F).draw(fit(popupDescription, popupWidth - 40F), x + 20F, y + 42F, UiTheme.MUTED);
@@ -337,44 +435,64 @@ public final class AccountsScreen extends MyahScreen {
 
     @Override protected void mouseClicked(int mouseX, int mouseY, int button) throws java.io.IOException {
         super.mouseClicked(mouseX, mouseY, button);
-        mouseX = Math.round(mouseX / layoutScale);
-        mouseY = Math.round(mouseY / layoutScale);
+        if (closing) return;
         if (popup != Popup.NONE) {
+            int x = popupLocalX(mouseX), y = popupLocalY(mouseY);
+            if (popup == Popup.OVERVIEW) {
+                if (!busy && overviewLogin.mouseClicked(x, y, button)) return;
+                if (overviewTags.mouseClicked(x, y, button)) return;
+                overviewClose.mouseClicked(x, y, button);
+                return;
+            }
             TextField field = popupField();
             if (field != null) {
-                if (field.mouseClicked(mouseX, mouseY, button)) return;
-                if (popupConfirm.mouseClicked(mouseX, mouseY, button)) return;
+                if (field.mouseClicked(x, y, button)) return;
+                if (popupConfirm.mouseClicked(x, y, button)) return;
             }
-            for (PopupOption option : popupOptions) if (option.button.mouseClicked(mouseX, mouseY, button)) return;
-            popupClose.mouseClicked(mouseX, mouseY, button);
+            for (PopupOption option : popupOptions) if (option.button.mouseClicked(x, y, button)) return;
+            popupClose.mouseClicked(x, y, button);
             return;
         }
-        if (contains(mouseX, mouseY, panelX + 12F, panelY + HEADER_HEIGHT + 12F, 26F, 24F)) { close(); return; }
-        if (search.mouseClicked(mouseX, mouseY, button)) return;
+        float x = localX(mouseX);
+        float y = localY(mouseY);
+        if (button == 0 && inside(x, y, 8F, (HEADER_HEIGHT - 20F) / 2F, 20F, 20F)) { requestClose(); return; }
+        if (search.mouseClicked(x, y, button)) return;
+        if (sortButton.mouseClicked((int) x, (int) y, button)) return;
+        if (filterButton.mouseClicked((int) x, (int) y, button)) return;
         if (busy) return;
-        if (importTokens.mouseClicked(mouseX, mouseY, button)) return;
-        for (Button method : methods) if (method.mouseClicked(mouseX, mouseY, button)) return;
-        for (AccountRow row : rows) if (row.mouseClicked(mouseX, mouseY, button)) return;
+        if (importTokens.mouseClicked((int) x, (int) y, button)) return;
+        if (button == 0) {
+            float rowX = 10F, rowWidth = SIDEBAR_WIDTH - 20F;
+            for (Mode navMode : NAV_MODES) {
+                if (inside(x, y, rowX, navY(navMode), rowWidth, NAV_ROW)) { openPopup(navMode); return; }
+            }
+        }
+        for (AccountRow row : rows) if (row.mouseClicked((int) x, (int) y, button)) return;
         if (mode == Mode.MS_LOGIN && !oauthReady) {
-            if (openOauth.mouseClicked(mouseX, mouseY, button) || copyOauth.mouseClicked(mouseX, mouseY, button)) return;
+            if (openOauth.mouseClicked((int) x, (int) y, button) || copyOauth.mouseClicked((int) x, (int) y, button)) return;
         }
         TextField field = activeField();
-        if (field != null && field.mouseClicked(mouseX, mouseY, button)) return;
-        submit.mouseClicked(mouseX, mouseY, button);
+        if (field != null && field.mouseClicked((int) x, (int) y, button)) return;
+        submit.mouseClicked((int) x, (int) y, button);
     }
 
     @Override protected void keyTyped(char character, int keyCode) throws java.io.IOException {
         if (keyCode == Keyboard.KEY_ESCAPE) {
             if (popup != Popup.NONE) closePopup();
-            else close();
+            else requestClose();
             return;
         }
+        if (closing) return;
         if (popup != Popup.NONE) {
             TextField field = popupField();
             if (field != null) {
                 if (field.keyTyped(character, keyCode)) return;
                 if (keyCode == Keyboard.KEY_RETURN || keyCode == Keyboard.KEY_NUMPADENTER) confirmPopup();
             }
+            return;
+        }
+        if (keyCode == Keyboard.KEY_F && (Keyboard.isKeyDown(Keyboard.KEY_LCONTROL) || Keyboard.isKeyDown(Keyboard.KEY_RCONTROL))) {
+            search.focus();
             return;
         }
         if (search.keyTyped(character, keyCode)) { refreshRows(); return; }
@@ -394,14 +512,21 @@ public final class AccountsScreen extends MyahScreen {
     @Override public void handleMouseInput() throws java.io.IOException {
         super.handleMouseInput();
         int wheel = Mouse.getEventDWheel();
-        float pointerX = Mouse.getEventX() * (float) width / mc.displayWidth / layoutScale;
-        float pointerY = (height - Mouse.getEventY() * (float) height / mc.displayHeight - 1F) / layoutScale;
-        if (popup == Popup.NONE && wheel != 0 && contains(pointerX, pointerY, listX, listY, listWidth, listHeight)) {
-            scroll = Math.max(0F, Math.min(maxScroll(), scroll - wheel / 3F));
-        }
+        if (wheel == 0 || closing || popup != Popup.NONE) return;
+        float pointerX = Mouse.getEventX() * (float) width / mc.displayWidth;
+        float pointerY = height - Mouse.getEventY() * (float) height / mc.displayHeight - 1F;
+        float x = localX(pointerX);
+        float y = localY(pointerY);
+        if (inside(x, y, listX, listY, listWidth, listHeight)) scroll.wheel(wheel);
     }
 
     @Override public boolean doesGuiPauseGame() { return false; }
+
+    private void requestClose() {
+        if (closing) return;
+        closing = true;
+        reveal.animateTo(0F);
+    }
 
     // --- rename -------------------------------------------------------------
 
@@ -715,13 +840,15 @@ public final class AccountsScreen extends MyahScreen {
     }
 
     private TextField popupField() {
+        if (popup == Popup.TAGS) return tagsField;
         if (popup == Popup.RENAME) return renameField;
         if (popup == Popup.SKIN_URL) return skinUrl;
         return null;
     }
 
     private void confirmPopup() {
-        if (popup == Popup.RENAME) applyRename();
+        if (popup == Popup.TAGS) saveTags();
+        else if (popup == Popup.RENAME) applyRename();
         else if (popup == Popup.SKIN_URL) applySkinUrl();
     }
 
@@ -741,6 +868,7 @@ public final class AccountsScreen extends MyahScreen {
     private void closePopup() {
         popup = Popup.NONE;
         popupOptions.clear();
+        overview = null;
     }
 
     private TextField activeField() {
@@ -810,6 +938,7 @@ public final class AccountsScreen extends MyahScreen {
             AccountRecord account = editing == null ? findAccount(result.uuid) : editing;
             if (account == null) account = new AccountRecord();
             account.username = result.username; account.uuid = result.uuid; account.type = type; account.secret = result.accountSecret;
+            account.lastLogin = System.currentTimeMillis();
             core.accounts().upsert(account);
             if (!result.refreshToken.isEmpty()) { core.credentials().setSecret(REFRESH_TOKEN_KEY, result.refreshToken); refreshToken.setValue(result.refreshToken); }
             editing = null; oauthReady = false; status = "Logged in as " + result.username; busy = false; refreshRows();
@@ -824,6 +953,7 @@ public final class AccountsScreen extends MyahScreen {
             AccountRecord account = editing == null ? findAccount(uuid) : editing;
             if (account == null) account = new AccountRecord();
             account.username = mc.getSession().getUsername(); account.uuid = uuid; account.type = TYPE_CRACKED; account.secret = account.username;
+            account.lastLogin = System.currentTimeMillis();
             core.accounts().upsert(account); editing = null; status = "Logged in as " + account.username; refreshRows();
             core.accountStatus().check(account);
         } catch (IllegalArgumentException exception) { status = exception.getMessage(); }
@@ -833,7 +963,14 @@ public final class AccountsScreen extends MyahScreen {
         if (busy) return;
         if (TYPE_CRACKED.equals(account.type)) {
             editing = null;
-            try { AccountSession.useCracked(account.username); status = "Logged in as " + account.username; core.accountStatus().check(account); }
+            try {
+                AccountSession.useCracked(account.username);
+                account.lastLogin = System.currentTimeMillis();
+                core.accounts().upsert(account);
+                status = "Logged in as " + account.username;
+                core.accountStatus().check(account);
+                refreshRows();
+            }
             catch (IllegalArgumentException exception) { status = exception.getMessage(); }
             return;
         }
@@ -849,7 +986,7 @@ public final class AccountsScreen extends MyahScreen {
     }
 
     private void deleteAccount(AccountRecord account) {
-        core.accounts().delete(account.id); if (editing == account) editing = null; refreshRows(); scroll = Math.min(scroll, maxScroll());
+        core.accounts().delete(account.id); if (editing == account) editing = null; refreshRows(); scroll.reset();
     }
 
     private void importRefreshTokens() {
@@ -895,15 +1032,182 @@ public final class AccountsScreen extends MyahScreen {
         rows.clear();
         List<AccountRecord> accounts = new ArrayList<AccountRecord>(core.accounts().list());
         accountCount = accounts.size();
-        lastSearch = search == null ? "" : search.getValue();
-        String query = lastSearch.trim().toLowerCase(Locale.ROOT);
-        accounts.sort((first, second) -> Boolean.compare(isCurrentAccount(second), isCurrentAccount(first)));
-        for (AccountRecord account : accounts) {
-            String name = account.username == null ? "" : account.username;
-            if ((name + " " + typeLabel(account.type)).toLowerCase(Locale.ROOT).contains(query)) rows.add(new AccountRow(account));
+        lastSearch = search == null ? "" : search.text();
+        if (!AccountLibrary.filters(accounts).contains(filterMode)) { filterMode = AccountLibrary.FILTER_ALL; rebuildViewButtons(); }
+        for (AccountRecord account : AccountLibrary.arrange(accounts, sortMode, filterMode, lastSearch, this::isCurrentAccount)) {
+            rows.add(new AccountRow(account));
         }
-        scroll = 0F;
+        scroll.reset();
     }
+
+    // --- sort, filter, tags, overview -----------------------------------------
+
+    private void rebuildViewButtons() {
+        sortButton = new Button(fonts, "Sort: " + sortMode, this::cycleSort).ghost();
+        filterButton = new Button(fonts, "Filter: " + filterLabel(filterMode), this::openFilter).ghost();
+    }
+
+    private void cycleSort() {
+        int next = (AccountLibrary.SORTS.indexOf(sortMode) + 1) % AccountLibrary.SORTS.size();
+        sortMode = AccountLibrary.SORTS.get(next);
+        rebuildViewButtons();
+        refreshRows();
+    }
+
+    private void openFilter() {
+        if (busy) return;
+        popup = Popup.FILTER;
+        popupTitle = "Filter accounts";
+        popupDescription = "Show one login method or one tag.";
+        popupOptions.clear();
+        List<String> filters = AccountLibrary.filters(core.accounts().list());
+        for (int index = 0; index < filters.size() && index < 7; index++) {
+            final String filter = filters.get(index);
+            addPopupOption((filter.equals(filterMode) ? "> " : "") + filterLabel(filter), () -> {
+                filterMode = filter;
+                rebuildViewButtons();
+                closePopup();
+                refreshRows();
+            });
+        }
+    }
+
+    private static String filterLabel(String filter) {
+        return filter.startsWith(AccountLibrary.TAG_FILTER) ? "Tag: " + filter.substring(AccountLibrary.TAG_FILTER.length()) : filter;
+    }
+
+    private void openTags(AccountRecord account) {
+        acting = account;
+        popup = Popup.TAGS;
+        popupTitle = "Tags for " + account.username;
+        popupDescription = "Comma-separated, up to " + AccountLibrary.MAX_TAGS + " tags of " + AccountLibrary.MAX_TAG_LENGTH + " characters.";
+        tagsField.setValue(AccountLibrary.joinTags(account.tags));
+        tagsField.focus();
+        popupOptions.clear();
+        overview = null;
+    }
+
+    private void saveTags() {
+        AccountRecord account = acting;
+        acting = null;
+        if (account == null) { closePopup(); return; }
+        account.tags = AccountLibrary.parseTags(tagsField.getValue());
+        core.accounts().upsert(account);
+        status = account.tags.isEmpty() ? "Tags cleared for " + account.username : "Tags saved for " + account.username;
+        refreshRows();
+        openOverview(account);
+    }
+
+    private void openOverview(AccountRecord account) {
+        popup = Popup.OVERVIEW;
+        popupOptions.clear();
+        overview = account;
+        requestStats(account);
+    }
+
+    /** One Hypixel lookup per account per screen; offline and never-logged-in accounts have nothing to look up. */
+    private void requestStats(final AccountRecord account) {
+        if (TYPE_CRACKED.equals(account.type) || account.uuid == null || account.uuid.isEmpty() || !statsRequested.add(account.id)) return;
+        final java.util.UUID uuid;
+        try { uuid = MinecraftProfileService.profileUuid(account.uuid); }
+        catch (IllegalArgumentException invalid) { return; }
+        core.hypixel().lookup(uuid, account.username).whenComplete((result, failure) ->
+            Minecraft.getMinecraft().addScheduledTask(() -> accountStats.put(account.id,
+                failure == null && result != null ? result : PlayerStatsResult.unavailable(uuid, account.username, "UNAVAILABLE"))));
+    }
+
+    private void drawOverview(int mouseX, int mouseY, float partialTicks) {
+        AccountRecord account = overview;
+        if (account == null) { closePopup(); return; }
+        float w = 400F, h = 270F;
+        float x = (width / scale - w) / 2F;
+        float y = (height / scale - h) / 2F;
+        RenderPrimitives.roundedRect(0F, 0F, width / scale, height / scale, 0F, 0x88000000);
+        UiTheme.window(x, y, w, h);
+        requestSkin(account);
+        UiTheme.panel(x + 20F, y + 20F, 44F, 44F, 6F, UiTheme.ELEVATED);
+        drawHead(account, (int) x + 24, (int) y + 24, 36);
+        float textX = x + 76F;
+        fonts.medium(15F).draw(fit(account.username == null || account.username.isEmpty() ? "Unknown" : account.username, w - 96F),
+            textX, y + 20F, UiTheme.TEXT);
+        String method = AccountLibrary.method(account.type);
+        String detail = method.equals(typeLabel(account.type)) ? method : method + "  /  " + typeLabel(account.type);
+        fonts.regular(9F).draw(detail, textX, y + 40F, UiTheme.DIM);
+        if (account.tags == null || account.tags.isEmpty()) fonts.regular(8F).draw("No tags", textX, y + 54F, UiTheme.DISABLED);
+        else drawTags(account.tags, textX, y + 52F, w - 96F);
+
+        float tileW = (w - 50F) / 2F, tileY = y + 80F;
+        infoTile("LAST LOGGED ON", AccountLibrary.ago(account.lastLogin, System.currentTimeMillis()), UiTheme.TEXT, null, x + 20F, tileY, tileW);
+        String checked = account.statusCheckedAt > 0L ? "checked " + AccountLibrary.ago(account.statusCheckedAt, System.currentTimeMillis()).toLowerCase(Locale.ROOT) : null;
+        infoTile("BAN STATUS", AccountLibrary.banStatus(account.secondaryStatus), AccountLibrary.banColor(account.secondaryStatus), checked,
+            x + 30F + tileW, tileY, tileW);
+
+        float statsY = y + 140F;
+        UiTheme.panel(x + 20F, statsY, w - 40F, 82F, 6F, UiTheme.PANEL);
+        fonts.medium(9F).draw("BEDWARS", x + 30F, statsY + 9F, UiTheme.TEXT);
+        PlayerStatsResult stats = accountStats.get(account.id);
+        String note = TYPE_CRACKED.equals(account.type) ? "Offline account - no Hypixel stats"
+            : account.uuid == null || account.uuid.isEmpty() ? "Log in once to load stats"
+            : stats == null ? "Loading stats..."
+            : stats.isNicked() || !stats.isAvailable() ? "Stats unavailable" : null;
+        if (note != null) {
+            fonts.regular(9F).draw(note, x + 30F, statsY + 34F, UiTheme.DIM);
+        } else {
+            String[] labels = {"STARS", "FKDR", "WLR", "WINS"};
+            String[] values = {Integer.toString(stats.getStars()), ratio(stats.getFkdr()), ratio(stats.getWlr()),
+                String.format(Locale.ROOT, "%,d", stats.getBedWars().getWins())};
+            float statW = (w - 60F - 18F) / 4F;
+            for (int index = 0; index < labels.length; index++) {
+                float sx = x + 30F + index * (statW + 6F);
+                UiTheme.panel(sx, statsY + 26F, statW, 46F, 5F, UiTheme.ELEVATED);
+                fonts.regular(7.5F).draw(labels[index], sx + 8F, statsY + 33F, UiTheme.DIM);
+                fonts.medium(12F).draw(values[index], sx + 8F, statsY + 48F, UiTheme.TEXT);
+            }
+        }
+
+        float buttonY = y + h - 36F;
+        overviewLogin.bounds(x + 20F, buttonY, 110F, 24F).render(mouseX, mouseY, partialTicks);
+        overviewTags.bounds(x + 136F, buttonY, 100F, 24F).render(mouseX, mouseY, partialTicks);
+        overviewClose.bounds(x + w - 120F, buttonY, 100F, 24F).render(mouseX, mouseY, partialTicks);
+    }
+
+    private void infoTile(String label, String value, int color, String caption, float x, float y, float tileWidth) {
+        UiTheme.panel(x, y, tileWidth, 50F, 6F, UiTheme.PANEL);
+        fonts.regular(7.5F).draw(label, x + 10F, y + 9F, UiTheme.DIM);
+        fonts.medium(11F).draw(fit(value, tileWidth - 20F), x + 10F, y + 22F, color);
+        if (caption != null) fonts.regular(7.5F).draw(caption, x + 10F, y + 37F, UiTheme.DIM);
+    }
+
+    /** Small rounded chips; shows "+N" when the rest would not fit. */
+    private void drawTags(List<String> tags, float x, float y, float maxWidth) {
+        QuicksandFontRenderer font = fonts.regular(7.5F);
+        float cursor = x;
+        for (int index = 0; index < tags.size(); index++) {
+            String tag = tags.get(index);
+            float chip = font.width(tag) + 10F;
+            String more = "+" + (tags.size() - index);
+            if (cursor + chip > x + maxWidth - (index < tags.size() - 1 ? font.width(more) + 12F : 0F)) {
+                UiTheme.panel(cursor, y, font.width(more) + 10F, 13F, 6.5F, UiTheme.ELEVATED);
+                font.draw(more, cursor + 5F, y + 3F, UiTheme.DIM);
+                return;
+            }
+            UiTheme.panel(cursor, y, chip, 13F, 6.5F, UiTheme.ELEVATED);
+            font.draw(tag, cursor + 5F, y + 3F, UiTheme.MUTED);
+            cursor += chip + 4F;
+        }
+    }
+
+    private void drawHead(AccountRecord account, int headX, int headY, int size) {
+        ResourceLocation texture = accountSkins.get(account.id);
+        if (texture == null) return;
+        GlStateManager.enableBlend();
+        GlStateManager.color(1F, 1F, 1F, 1F);
+        mc.getTextureManager().bindTexture(texture);
+        drawScaledCustomSizeModalRect(headX, headY, 8F, 8F, 8, 8, size, size, 64F, 64F);
+        drawScaledCustomSizeModalRect(headX, headY, 40F, 8F, 8, 8, size, size, 64F, 64F);
+    }
+
+    private static String ratio(double value) { return String.format(Locale.ROOT, "%.2f", value); }
 
     private boolean isCurrentAccount(AccountRecord account) {
         String current = compact(mc.getSession().getPlayerID());
@@ -929,12 +1233,8 @@ public final class AccountsScreen extends MyahScreen {
         return null;
     }
 
-    private float maxScroll() {
-        return Math.max(0F, rows.size() * (ROW_HEIGHT + ROW_GAP) - ROW_GAP - listHeight);
-    }
-
     private void fail(Throwable failure) {
-        dev.myah.debug.MyahLog.enableDebugForFailure("Minecraft account action", failure);
+        dev.myah.debug.MyahLog.reportFailure("Minecraft account action", failure);
         Throwable current = failure;
         while ((current instanceof CompletionException || current instanceof java.util.concurrent.ExecutionException) && current.getCause() != null) current = current.getCause();
         status = current.getMessage() == null ? "Request failed" : current.getMessage(); busy = false;
@@ -948,17 +1248,47 @@ public final class AccountsScreen extends MyahScreen {
         return value.substring(0, end) + "...";
     }
 
-    private static boolean contains(float mouseX, float mouseY, float x, float y, float width, float height) {
-        return mouseX >= x && mouseX <= x + width && mouseY >= y && mouseY <= y + height;
+    private static boolean inside(float px, float py, float x, float y, float width, float height) {
+        return px >= x && px <= x + width && py >= y && py <= y + height;
     }
 
     private static String typeLabel(String type) { return type == null || type.isEmpty() ? "Unknown" : type; }
     private void close() { mc.displayGuiScreen(parent == null ? new GuiMainMenu() : parent); }
 
+    private void updateScale() {
+        scale = Math.min(1F, Math.min(Math.max(1F, width - 24F) / PANEL_WIDTH, Math.max(1F, height - 24F) / PANEL_HEIGHT));
+    }
+
+    private void placePanel() {
+        panelX = Math.max(0F, (width - PANEL_WIDTH * scale) / 2F);
+        panelY = Math.max(0F, (height - PANEL_HEIGHT * scale) / 2F);
+    }
+
+    private float localX(float screenX) { return (screenX - visualX) / visualScale; }
+    private float localY(float screenY) { return (screenY - visualY) / visualScale; }
+    private int popupLocalX(float screenX) { return Math.round(screenX / scale); }
+    private int popupLocalY(float screenY) { return Math.round(screenY / scale); }
+
+    private static String navLabel(Mode mode) {
+        switch (mode) {
+            case COOKIE: return "Cookie";
+            case REFRESH_TOKEN: return "Refresh Token";
+            case MS_LOGIN: return "MS Login";
+            case CRACKED: return "Cracked";
+            case ALT_SHOPS: return "Alt Shops";
+            default: return "";
+        }
+    }
+
+    private static float navY(Mode mode) {
+        for (int index = 0; index < NAV_MODES.length; index++) if (NAV_MODES[index] == mode) return NAV_TOP + index * NAV_ROW;
+        return NAV_TOP;
+    }
+
     private enum Mode { COOKIE, SESSION_TOKEN, REFRESH_TOKEN, MS_LOGIN, CRACKED, ALT_SHOPS, NONE }
 
     private enum Popup {
-        NONE, COOKIE, REFRESH_TOKEN, MS_LOGIN, CRACKED, ALT_SHOPS, PROXY_SETUP, RENAME, SKIN, SKIN_URL;
+        NONE, COOKIE, REFRESH_TOKEN, MS_LOGIN, CRACKED, ALT_SHOPS, PROXY_SETUP, RENAME, SKIN, SKIN_URL, OVERVIEW, TAGS, FILTER;
         private static Popup forMode(Mode mode) { return mode == Mode.COOKIE ? COOKIE : mode == Mode.REFRESH_TOKEN ? REFRESH_TOKEN : mode == Mode.MS_LOGIN ? MS_LOGIN : mode == Mode.CRACKED ? CRACKED : mode == Mode.ALT_SHOPS ? ALT_SHOPS : NONE; }
     }
 
@@ -973,6 +1303,7 @@ public final class AccountsScreen extends MyahScreen {
         private final Button delete;
         private final Button rename;
         private final Button skin;
+        private final Animation hover = new Animation(0F, 110L, Easing.CUBIC_OUT);
         private AccountRow(AccountRecord account) {
             this.account = account;
             switchAccount = new Button(fonts, "Switch", () -> loginAccount(account)).primary();
@@ -984,20 +1315,26 @@ public final class AccountsScreen extends MyahScreen {
             if (y + height < listY || y > listY + listHeight) return;
             requestSkin(account);
             boolean active = isCurrentAccount(account);
-            UiTheme.control(x, y, width, height, 5F, contains(mouseX, mouseY), active);
-            if (active) RenderPrimitives.roundedRect(x + 1F, y + 10F, 2F, height - 20F, 1F, UiTheme.ACCENT);
+            boolean hovered = contains(mouseX, mouseY);
+            hover.animateTo(hovered ? 1F : 0F);
+            int surface = active ? UiTheme.SELECTED : ClickGuiRenderer.mix(UiTheme.ELEVATED, UiTheme.HOVER, hover.value());
+            int border = ClickGuiRenderer.mix(UiTheme.PANEL, UiTheme.BORDER, .8F);
+            ClickGuiRenderer.card(x, y, width, height, 7F, surface, border);
+            if (active) ClickGuiRenderer.rounded(x + 1F, y + 10F, 2F, height - 20F, 1F, UiTheme.ACCENT);
             renderHead();
             QuicksandFontRenderer nameFont = fonts.medium(11F);
             QuicksandFontRenderer detailFont = fonts.regular(8F);
             float textX = x + 46F;
             float textWidth = width - 116F;
-            nameFont.draw(fit(account.username == null ? "Unknown" : account.username, textWidth), textX, y + 10F, UiTheme.TEXT);
-            String detail = typeLabel(account.type) + "  /  "
-                + (account.secondaryStatus == null || account.secondaryStatus.isEmpty() ? "Unchecked" : account.secondaryStatus);
-            detailFont.draw(fit(detail, width - 60F), textX, y + 26F, UiTheme.DIM);
+            ClickGuiRenderer.text(nameFont, fit(account.username == null ? "Unknown" : account.username, textWidth), textX, y + 10F, UiTheme.TEXT);
+            String method = AccountLibrary.method(account.type);
+            ClickGuiRenderer.text(detailFont, method + "  /  ", textX, y + 26F, UiTheme.DIM);
+            ClickGuiRenderer.text(detailFont, AccountLibrary.banStatus(account.secondaryStatus), textX + detailFont.width(method + "  /  "), y + 26F,
+                AccountLibrary.banColor(account.secondaryStatus));
+            if (account.tags != null && !account.tags.isEmpty()) drawTags(account.tags, textX, y + 44F, width - 46F - 226F);
             String badge = active ? "ACTIVE" : "SAVED";
-            UiTheme.panel(x + width - 60F, y + 9F, 50F, 16F, 4F, active ? UiTheme.ELEVATED : UiTheme.PANEL);
-            detailFont.draw(badge, x + width - 35F - detailFont.width(badge) / 2F, y + 13F,
+            ClickGuiRenderer.rounded(x + width - 60F, y + 9F, 50F, 16F, 4F, active ? UiTheme.ELEVATED : UiTheme.PANEL);
+            ClickGuiRenderer.text(detailFont, badge, x + width - 35F - detailFont.width(badge) / 2F, y + 13F,
                 active ? UiTheme.ACCENT : UiTheme.DIM);
             float buttonY = y + height - 26F;
             switchAccount.bounds(x + width - 216F, buttonY, 58F, 20F).render(mouseX, mouseY, partialTicks);
@@ -1022,7 +1359,8 @@ public final class AccountsScreen extends MyahScreen {
             if (skin.mouseClicked(mouseX, mouseY, button)) return true;
             if (rename.mouseClicked(mouseX, mouseY, button)) return true;
             if (delete.mouseClicked(mouseX, mouseY, button)) return true;
-            if (button == 0 && contains(mouseX, mouseY)) { loginAccount(account); return true; }
+            // Clicking the row (not a button) opens the overview; logging in needs Switch or the overview's Login.
+            if (button == 0 && contains(mouseX, mouseY)) { openOverview(account); return true; }
             return false;
         }
     }

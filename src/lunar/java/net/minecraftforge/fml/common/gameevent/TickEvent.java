@@ -11,4 +11,8 @@ public class TickEvent extends Event {
     public static class ClientTickEvent extends TickEvent {
         public ClientTickEvent(Phase phase) { super(Type.CLIENT, phase); }
     }
+    public static class RenderTickEvent extends TickEvent {
+        public final float renderTickTime;
+        public RenderTickEvent(Phase phase, float renderTickTime) { super(Type.RENDER, phase); this.renderTickTime = renderTickTime; }
+    }
 }

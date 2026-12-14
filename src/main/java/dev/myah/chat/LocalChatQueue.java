@@ -123,11 +123,6 @@ public final class LocalChatQueue {
         synchronized (pending) { pending.clear(); }
     }
 
-    /** True when a chat packet sent right now would carry a state Grim's ChatC flags. */
-    public static boolean movementClaimed(Minecraft minecraft, EntityPlayer player) {
-        return blockingState(minecraft, player) != null;
-    }
-
     /**
      * Returns the name of the state that would trip ChatC right now, or {@code null} when sending is
      * safe. Typing in the chat screen always counts as safe: that is the one case the server already

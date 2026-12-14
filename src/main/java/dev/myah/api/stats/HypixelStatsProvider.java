@@ -257,7 +257,8 @@ public final class HypixelStatsProvider implements StatsProvider, CredentialAwar
             }
             status = ProviderStatus.AVAILABLE;
             return new PlayerStatsResult(uuid, name, false, stars, BedWarsStatsMath.ratio(finalKills, finalDeaths), BedWarsStatsMath.ratio(kills, deaths), BedWarsStatsMath.ratio(wins, losses), winstreak, "AVAILABLE", longValue(player, "firstLogin", 0L)).withNetworkLevel(integer(player, "networkLevel", 0)).withBedWarsTotals(finalKills, finalDeaths, wins + losses).withSocials(socials).withFlags(flags)
-                .withModes(new GameModeStats(kills, deaths, wins, losses, bedwars.has("winstreak") ? winstreak : -1, stats.has("Bedwars")), duels(stats));
+                .withModes(new GameModeStats(kills, deaths, wins, losses, bedwars.has("winstreak") ? winstreak : -1, stats.has("Bedwars")), duels(stats))
+                .withSession(longValue(player, "lastLogin", 0L), longValue(player, "lastLogout", 0L));
         } catch (Exception exception) {
             status = ProviderStatus.UNAVAILABLE;
             MyahLog.warn("Stats response could not be parsed uuid=" + uuid, exception);

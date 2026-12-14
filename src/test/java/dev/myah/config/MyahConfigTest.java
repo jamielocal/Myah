@@ -10,28 +10,19 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 public final class MyahConfigTest {
-    @Test public void earlyItemRulesAreOptInAndNormalizeInvalidSavedValues() {
+    @Test public void adoptsBundledReleaseTrustOnlyForAnEmptyLegacyFeed() {
         MyahConfig config = new MyahConfig();
-        assertFalse(config.itemAlerts.earlyFlags);
-        config.itemAlerts.earlyMinimumCount = -10;
-        config.itemAlerts.earlySeconds = 999999;
-        config.itemAlerts.earlyBeds = 99;
-        config.itemAlerts.earlyRule = "unknown";
-        config.itemAlerts.earlyItems = Arrays.asList("Obsidian", "Obsidian", "Invalid", null, "Potion");
+        config.updates.manifestUrl = "";
+        config.updates.publicKeyPem = "";
         config.migrate();
-        assertEquals(1, config.itemAlerts.earlyMinimumCount);
-        assertEquals(3600, config.itemAlerts.earlySeconds);
-        assertEquals(8, config.itemAlerts.earlyBeds);
-        assertEquals("Either", config.itemAlerts.earlyRule);
-        assertEquals(Arrays.asList("Obsidian", "Potion"), config.itemAlerts.earlyItems);
-        config.itemAlerts.earlyFlags = true;
-        config.itemAlerts.earlyRule = "Both";
-        config.itemAlerts.earlyMinimumCount = 4;
-        config = new Gson().fromJson(new Gson().toJson(config), MyahConfig.class);
+        assertEquals(dev.myah.update.ReleaseTrust.MANIFEST_URL, config.updates.manifestUrl);
+        assertTrue(config.updates.publicKeyPem.startsWith("-----BEGIN PUBLIC KEY-----"));
+        assertFalse(config.updates.enabled);
+        config.updates.manifestUrl = "https://custom.example/updates";
+        config.updates.publicKeyPem = "custom-pinned-key";
         config.migrate();
-        assertTrue(config.itemAlerts.earlyFlags);
-        assertEquals("Both", config.itemAlerts.earlyRule);
-        assertEquals(4, config.itemAlerts.earlyMinimumCount);
+        assertEquals("custom-pinned-key", config.updates.publicKeyPem);
+        assertEquals("https://custom.example/updates", config.updates.manifestUrl);
     }
 
     @Test public void observerPortDefaultsPreserveSourceAlertOptionsAndOldCheckPreferences() {
@@ -107,6 +98,19 @@ public final class MyahConfigTest {
             assertFalse(MyahConfig.SUPPORTED_CLICK_GUI_THEMES.contains(removed));
         }
         assertEquals(Arrays.asList("Rocket", "Classic"), MyahConfig.SUPPORTED_CLICK_GUI_THEMES);
+    }
+
+    @Test public void keepsAKnownBrandLogoAndReplacesAnUnknownOne() {
+        MyahConfig config = new MyahConfig();
+        config.clickGui.logo = "neko";
+        config.migrate();
+        assertEquals("Neko", config.clickGui.logo);
+        config.clickGui.logo = "missing";
+        config.migrate();
+        assertEquals("Default", config.clickGui.logo);
+        config.clickGui.logo = null;
+        config.migrate();
+        assertEquals("Default", config.clickGui.logo);
     }
 
     @Test public void foldsTheLegacyClassicLayoutIntoTheTheme() {

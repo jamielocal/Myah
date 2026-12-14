@@ -27,15 +27,21 @@ public final class StatsOverlayRendererTest {
     @Test public void showsOnlyMyahNickHideAndConfiguredStarsInTheOverlay() {
         TrackedPlayer player = new TrackedPlayer(UUID.fromString("123e4567-e89b-12d3-a456-426655440000"), "MinecraftName");
         player.setMyahUser(true);
-        player.setMyahProfile("HiddenName", "MVP+", "myah_user", 100);
+        player.setMyahProfile("HiddenName", "myah_user", 100);
 
         assertEquals("MinecraftName", StatsOverlayRenderer.myahName(player, "MinecraftName", false));
         assertEquals("HiddenName", StatsOverlayRenderer.myahName(player, "MinecraftName", true));
         assertEquals("HiddenName (myah_user)", StatsOverlayRenderer.myahName(player, "MinecraftName", true, true));
         assertEquals("100", StatsOverlayRenderer.myahStars(player, null, true));
-        player.setMyahProfile("", "", "myah_user", 0);
+        player.setMyahProfile("", "myah_user", 0);
         assertEquals("MinecraftName (myah_user)", StatsOverlayRenderer.myahName(player, "MinecraftName", true, true));
         assertEquals("Nick", StatsOverlayRenderer.nickValue(PlayerStatsResult.unavailable(player.getUuid(), "MinecraftName", "MISSING").asNicked()));
+    }
+
+    @Test public void showsNickHideNameForOurOwnRow() {
+        assertEquals("Hidden", StatsOverlayRenderer.ownName("RealName", "RealName", true, "Hidden"));
+        assertEquals("RealName", StatsOverlayRenderer.ownName("RealName", "RealName", false, "Hidden"));
+        assertEquals("FakerName", StatsOverlayRenderer.ownName("FakerName", "RealName", true, "Hidden"));
     }
 
     @Test public void sortsUpToThirtyTwoPlayersByTheConfiguredMetric() {
@@ -51,14 +57,6 @@ public final class StatsOverlayRendererTest {
         assertEquals(2, StatsOverlayRenderer.panelCount(17));
         assertEquals(16, StatsOverlayRenderer.rowsPerPanel(32));
         assertEquals(26, StatsOverlayRenderer.mellowHeight(0));
-    }
-
-    @Test public void usesSmoothThemeFkdrThresholdColours() {
-        assertEquals(0xFFFF5555, StatsOverlayRenderer.smoothFkdrColor(5D));
-        assertEquals(0xFFFFA63D, StatsOverlayRenderer.smoothFkdrColor(3D));
-        assertEquals(0xFFFFFF55, StatsOverlayRenderer.smoothFkdrColor(2D));
-        assertEquals(0xFF55DD77, StatsOverlayRenderer.smoothFkdrColor(1D));
-        assertEquals(0xFFB0B0B0, StatsOverlayRenderer.smoothFkdrColor(.99D));
     }
 
     private static TrackedPlayer player(String name, int stars, double fkdr) {

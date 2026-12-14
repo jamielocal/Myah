@@ -16,7 +16,7 @@ import org.lwjgl.input.Mouse;
 public final class HudEditorScreen extends MyahScreen {
     public enum Target {
         OVERLAY("Stats Overlay"), SESSION("Session Stats"), RESOURCES("Resource Count"), BED_TRACKER("Bed Tracker"),
-        MEDIA("Media Display");
+        MEDIA("Media Display"), STATUS_EFFECTS("Effects");
         final String label;
         Target(String label) { this.label = label; }
     }
@@ -25,6 +25,7 @@ public final class HudEditorScreen extends MyahScreen {
     private final MyahConfig config = core.config().get();
     private final FontManager fonts = core.fonts();
     private final ResourceCountRenderer resources = new ResourceCountRenderer(config, fonts);
+    private final dev.myah.render.hud.StatusEffectsRenderer effects = new dev.myah.render.hud.StatusEffectsRenderer(config, fonts);
     private final SessionStatsRenderer session = new SessionStatsRenderer(config, core.sessionStats(), fonts);
     private final dev.myah.render.hud.BedTrackerRenderer bedTracker = new dev.myah.render.hud.BedTrackerRenderer(config, core.bedTracker(), fonts);
     private final dev.myah.render.hud.MediaDisplayRenderer media =
@@ -59,6 +60,7 @@ public final class HudEditorScreen extends MyahScreen {
     private void drawTarget(Target target) {
         HudBounds bounds = bounds(target);
         if (target == Target.RESOURCES) resources.renderPreview(bounds.x, bounds.y);
+        else if (target == Target.STATUS_EFFECTS) effects.renderPreview(bounds.x, bounds.y);
         else if (target == Target.BED_TRACKER) bedTracker.renderPreview(bounds.x, bounds.y);
         else if (target == Target.MEDIA) media.renderPreview(bounds.x, bounds.y);
         else if (target == Target.SESSION) session.renderPreview(bounds.x, bounds.y);
@@ -89,6 +91,7 @@ public final class HudEditorScreen extends MyahScreen {
     }
 
     private HudBounds bounds(Target target) {
+        if (target == Target.STATUS_EFFECTS) return effects.previewBounds(width, height);
         if (target == Target.BED_TRACKER) return dev.myah.render.hud.BedTrackerRenderer.bounds(config, width, height);
         if (target == Target.MEDIA) return dev.myah.render.hud.MediaDisplayRenderer.bounds(config, width, height);
         if (target == Target.RESOURCES) return ResourceCountRenderer.bounds(config, width, height);
@@ -101,7 +104,8 @@ public final class HudEditorScreen extends MyahScreen {
     }
 
     private void position(Target target, float x, float y) {
-        if (target == Target.BED_TRACKER) { config.bedDistance.x = x; config.bedDistance.y = y; }
+        if (target == Target.STATUS_EFFECTS) { config.statusEffects.x = x; config.statusEffects.y = y; }
+        else if (target == Target.BED_TRACKER) { config.bedDistance.x = x; config.bedDistance.y = y; }
         else if (target == Target.MEDIA) { config.musicHud.x = x; config.musicHud.y = y; }
         else if (target == Target.RESOURCES) { config.resourceCount.x = x; config.resourceCount.y = y; }
         else if (target == Target.SESSION) { config.sessionStats.x = x; config.sessionStats.y = y; }
@@ -153,6 +157,7 @@ public final class HudEditorScreen extends MyahScreen {
             float min = selected == Target.MEDIA ? .7F : .5F, max = selected == Target.MEDIA ? 1.5F : 2F;
             float scale = Math.max(min, Math.min(max, Math.round((current + (wheel > 0 ? .05F : -.05F)) * 100F) / 100F));
             if (selected == Target.RESOURCES) config.resourceCount.scale = scale;
+            else if (selected == Target.STATUS_EFFECTS) config.statusEffects.scale = scale;
             else if (selected == Target.MEDIA) config.musicHud.scale = scale;
             else config.bedDistance.scale = scale;
             core.config().saveSoon();
@@ -168,11 +173,12 @@ public final class HudEditorScreen extends MyahScreen {
     }
 
     private static boolean scalable(Target target) {
-        return target == Target.RESOURCES || target == Target.BED_TRACKER || target == Target.MEDIA;
+        return target == Target.RESOURCES || target == Target.BED_TRACKER || target == Target.MEDIA || target == Target.STATUS_EFFECTS;
     }
 
     private float scale(Target target) {
         return target == Target.RESOURCES ? config.resourceCount.scale
+            : target == Target.STATUS_EFFECTS ? config.statusEffects.scale
             : target == Target.MEDIA ? config.musicHud.scale : config.bedDistance.scale;
     }
 

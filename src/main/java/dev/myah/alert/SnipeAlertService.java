@@ -1,5 +1,6 @@
 package dev.myah.alert;
 
+import dev.myah.chat.ColorCodes;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -271,20 +272,11 @@ public final class SnipeAlertService {
         String prefix = info.getPlayerTeam().getColorPrefix();
         if (prefix == null) return 0;
         for (int i = 0; i + 1 < prefix.length(); i++) if (prefix.charAt(i) == '\u00a7') {
-            int color = minecraftColor(prefix.charAt(i + 1));
+            int color = ColorCodes.argb(prefix.charAt(i + 1));
             if (color != 0) return color;
             i++;
         }
         return 0;
-    }
-    private static int minecraftColor(char code) {
-        switch (Character.toLowerCase(code)) {
-            case '0': return 0xFF000000; case '1': return 0xFF0000AA; case '2': return 0xFF00AA00; case '3': return 0xFF00AAAA;
-            case '4': return 0xFFAA0000; case '5': return 0xFFAA00AA; case '6': return 0xFFFFAA00; case '7': return 0xFFAAAAAA;
-            case '8': return 0xFF555555; case '9': return 0xFF5555FF; case 'a': return 0xFF55FF55; case 'b': return 0xFF55FFFF;
-            case 'c': return 0xFFFF5555; case 'd': return 0xFFFF55FF; case 'e': return 0xFFFFFF55; case 'f': return 0xFFFFFFFF;
-            default: return 0;
-        }
     }
 
     private static String join(List<String> values) { StringBuilder out = new StringBuilder(); for (String value : values) { if (out.length() > 0) out.append(", "); out.append(value); } return out.toString(); }

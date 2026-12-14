@@ -18,8 +18,9 @@ configuration GUI.
 
 ## Features
 
-- **Overlay & HUD** — session stats, resource count, watermark, and multiple
-  overlay themes (OG, Atmosphere, Grid, Mellow, Smooth, Tenacity).
+- **Overlay & HUD** — session stats, resource count, active status effects with countdowns,
+  and Atmosphere, Mellow and Tenacity overlay themes. Move and scale Status Effects from the HUD editor;
+  toggle it under Game → Status Effects.
 - **BedWars awareness** — game state tracking, teammate stats, and compass
   hotbar handling.
 - **Alerts** — configurable in-game alerts, including risk scoring for
@@ -30,6 +31,16 @@ configuration GUI.
 - **Click GUI** — in-game configuration screen (default key: `I`, or `/myah gui`).
 - **Discord Rich Presence** — optional local IPC presence; it never contacts
   Discord over the network.
+
+## Integrate Myah into another client
+
+Start with the [simple implementation guide](myah-lib/IMPLEMENTATION.md). It covers Myah login,
+partner tickets from another service's auth, presence, IRC, friends, stats, overlays, display identities,
+tags and the library's BedWars helpers. [Library documentation](myah-lib/README.md) includes the API
+and Forge adapter; backend operations are in the sibling [Myah-Server checkout](../Myah-Server/README.md).
+
+The standalone library supplies a subset of the main mod's features. Partner auth requires a trusted
+backend configuration; deploying the ticket endpoint alone does not authorize another client.
 
 ## Building
 
@@ -43,11 +54,39 @@ The release jar is written to `build/libs/`.
 
 ## Running
 
+### Signed bootstrap and launcher
+
+Use the [current bootstrap jar](https://myah.novoline.lol/v1/update/bootstrap/download) in a
+Forge 1.8.9 mods folder, or download the [complete launcher ZIP](https://myah.novoline.lol/v1/update/launcher/download)
+and keep its entire extracted folder together. The bootstrap verifies the pinned ML-DSA-65
+archive signature over hybrid TLS before extracting, then checks the signed file list for the
+executable, Java runtime, native loader, runtime agent and both mod artifacts. It installs into
+separate version folders under `%LOCALAPPDATA%/myah/versions/` and can fall back only to a verified
+cached installation. Legacy unsigned installations are preserved and are not launched.
+
+Run `Myah Launcher.exe --verify` to check an app image without attaching to Minecraft. Custom
+`--mod` files outside the signed image require a `<mod filename>.manifest.json` sidecar signed
+with the pinned release key. `--help` and `--list` remain available without a bundle. The launcher
+uses local bundled files; the bootstrap performs the HTTPS downloads. Neither stores passwords
+or private release keys. An existing bootstrap must be replaced once to gain these protections.
+
+Release packaging (JDK 8 for Gradle, a separate JDK 17+ for jpackage):
+
+```powershell
+.\gradlew.bat test build -PmyahOutputDir=build/launcher-release
+.\gradlew.bat -p myah-bootstrap test build
+.\release\package_launcher.ps1 -JdkHome '<jdk-17-or-newer>' -SigningKey '<offline-private-key.pem>' -ReleaseDirectory build/launcher-release -NativeDirectory build/native-loader-261204-ui -OutputDirectory build/myah-launcher-release
+```
+
+The release directory must contain exactly one launcher, runtime-agent, Forge, Lunar and Badlion jar.
+Packaging signs all app files, creates `Myah.Launcher.zip` and its `launcher.json` manifest, and
+runs the packaged app's verification command. Use a new output directory for each package.
+
 Load the built jar as a Forge 1.8.9 mod, or inject it into an already-running
 client with the launcher:
 
 ```powershell
-.\build\myah-launcher\"Myah Launcher.exe" --client forge    # or: --client oneclient
+& '.\build\myah-launcher\Myah Launcher.exe' --client forge    # or: --client oneclient
 ```
 
 `--list` shows detected clients; `--pid <pid>` targets a specific process.
@@ -139,12 +178,77 @@ Validation reports are under `build/reports/lunar-*-live.txt` and `lunar-final-p
 The Java suites passed 412 normal tests and 7 compatibility-shim tests. The module report records
 UI rendering and reversible local toggles; server/provider actions were not invoked in single-player.
 
+### Badlion Client 1.8.9 (experimental)
+
+Badlion runs vanilla Minecraft under its obfuscated names (`ave` is `Minecraft`) on the JDK
+application class loader, with Java attachment disabled. `gradlew.bat build` therefore also produces
+`myah-badlion-1.8.9-*.jar`: the plain Lunar build remapped from MCP to obfuscated names by
+`src/tools/java/dev/myah/tools/NotchRemapper.java`, using ForgeGradle's `stable_22` SRG files. The jar
+embeds `assets/myah/mappings/runtime-names.tsv`, which `dev.myah.compat.RuntimeMappings` uses to
+translate the strings bytecode cannot carry (reflection names and bridge hook targets). Without that
+table, as on Forge and Lunar, it changes nothing.
+
+From the packaged launcher, double-click `Launch Myah in Badlion.cmd`, or run:
+
+```powershell
+& '.\Myah Launcher\Myah Launcher.exe' --client badlion            # inject, then open Myah's GUI
+& '.\Myah Launcher\Myah Launcher.exe' --client badlion --probe    # inspect without loading Myah
+```
+
+Badlion is found by its `BLClient\<build>\1.8.9\BLClient.jar` classpath entry; only process IDs leave
+the discovery query. Add `--pid <pid>` or `--wait <seconds>` as needed. In-game features use the
+same bridge as Lunar. If Badlion's main menu is its own screen rather than `GuiMainMenu`, the
+main-menu Accounts button will not appear there; the multiplayer one still does.
+
 ## Configuration
+
+### Post-quantum update signatures
+
+The optional signed updater accepts FIPS 204 ML-DSA-65 signatures on Java 8 and newer.
+Its bundled Bouncy Castle 1.87 providers are isolated from the game's crypto libraries and are
+not registered globally. This is algorithm support, not a FIPS 140 validated deployment.
+New builds pin the public release key and choose the matching Forge or Lunar update feed;
+update checks remain opt-in. Explicitly configured custom feeds and keys are preserved.
+
+Generate a release signing key offline with OpenSSL 3.5 or newer:
+
+```sh
+openssl genpkey -algorithm ML-DSA-65 -out /secure/myah-release-private.pem
+openssl pkey -in /secure/myah-release-private.pem -pubout -out myah-release-public.pem
+python release/sign_update_manifest.py --key /secure/myah-release-private.pem --artifact "build/libs/myah-1.8.9-YYMMDD-main (beta).jar" --version "YYMMDD-main (beta)" --url https://myah.novoline.lol/v1/update/download --output release.json
+```
+
+Keep the private key outside the repository and distribute the public key through a trusted
+channel. Set `updates.publicKeyPem` to that public PEM and `updates.manifestUrl` to the manifest
+URL. Configure `MYAH_RELEASE_MANIFEST` and `MYAH_RELEASE_ARTIFACT` on the backend to serve the
+matching files. Use `--openssl <path>` if OpenSSL is not on PATH. Old clients require an updated
+mod before they can verify ML-DSA manifests. No production signing key is generated automatically.
+
+ML-DSA manifests include `signatureAlgorithm: "ML-DSA-65"`. Signatures cover UTF-8 text:
+`myah-update-manifest-v2\nML-DSA-65\n<version>\n<url>\n<sha256>\n<size>\n`.
+Existing RSA manifests retain their original canonical format; there is no fallback from a
+failed ML-DSA verification to RSA. Pinning an ML-DSA public key prevents RSA feed downgrades.
+
+ML-DSA authenticates updates. Myah HTTPS and secure WebSockets use BCJSSE's TLS 1.3 hybrid
+`X25519MLKEM768` preference, retaining TLS 1.2 and classical groups for compatible third-party
+services. Platform certificate trust and hostname verification remain enforced. The production
+nginx origin also prefers the hybrid group. TLS certificate authentication is still classical;
+ML-DSA origin certificates require Cloudflare trust-store/account configuration.
+
+Minecraft's login cryptography, WebSocket handshake hashes, password hashing and HMAC tokens
+retain their protocol-specific algorithms. AES-256-GCM protects stored client account and
+credential files as `accounts.json.enc` and `credentials.json.enc`. Windows DPAPI protects the
+per-installation master key in `secrets.key.dpapi`; legacy JSON files migrate in the background
+after successful encryption. Authentication failures lock persistence and preserve the files.
+Keep the key file and its Windows profile: copying encrypted files to another profile is not
+enough to recover them. Older builds cannot read the encrypted stores. On non-Windows systems,
+set `MYAH_SECRET_KEY_FILE` to an owner-only file containing 32 random bytes before saving secrets.
+This migration does not erase historical plaintext backups or user-provided import files.
 
 Third-party service endpoints (user service, proxy list, Discord invite) live
 in `dev.myah.config.MyahConfig`. Credentials and API keys are stored locally in
-`credentials.json` by `CredentialsStore` — they are **not encrypted**, so keep
-that file private and never commit it.
+encrypted local storage by `CredentialsStore`. Keep encrypted stores, master keys, imported
+account files and any old plaintext backups private and never commit them.
 
 ## Disclaimer
 

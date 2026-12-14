@@ -36,7 +36,6 @@ public final class NotificationManager {
         prune();
         return new ArrayList<Notification>(notifications);
     }
-    public synchronized void dismiss(Notification notification) { notifications.remove(notification); }
     public synchronized void clear() { notifications.clear(); }
     private void playSound() {
         if (!config.notifications.sound) return;
