@@ -26,7 +26,7 @@ sourceSets.main.java {
         'dev/myah/update/ReleaseTrust.java'
 }
 
-version = '261206-main (beta)'
+version = '261213-main (beta)'
 group = 'dev.myah'
 archivesBaseName = 'myah-bootstrap-1.8.9'
 

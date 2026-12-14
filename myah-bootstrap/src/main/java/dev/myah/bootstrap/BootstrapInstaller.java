@@ -26,8 +26,10 @@ import java.util.zip.ZipInputStream;
 
 /** Background installation with signature checks before extraction, and verified offline fallback. */
 public final class BootstrapInstaller {
-    public static final String MANIFEST_URL = "https://myah.novoline.lol/v1/update/launcher/latest";
-    private static final String DOWNLOAD_URL = "https://myah.novoline.lol/v1/update/launcher/download";
+    /** The signed manifest and archive come from the latest GitHub release; the manifest pins the archive URL. */
+    public static final String MANIFEST_URL = "https://github.com/jamielocal/Myah/releases/latest/download/launcher.json";
+    static final String DOWNLOAD_URL = "https://github.com/jamielocal/Myah/releases/latest/download/Myah.Launcher.zip";
+    private static final int MAX_REDIRECTS = 5;
 
     private BootstrapInstaller() { }
 
@@ -177,15 +179,38 @@ public final class BootstrapInstaller {
         } finally { connection.disconnect(); }
     }
 
+    /**
+     * GitHub serves release assets through redirects (latest → tagged asset → storage host). Follow at most
+     * a few, and only over HTTPS to GitHub's own hosts; the signed size and SHA-256 still decide trust.
+     */
     private static HttpURLConnection open(String url) throws IOException {
-        if (!url.startsWith("https://")) throw new IOException("Launcher updates require HTTPS");
-        HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
-        TlsPolicy.configure(connection);
-        connection.setInstanceFollowRedirects(false);
-        connection.setConnectTimeout(10000); connection.setReadTimeout(30000);
-        connection.setRequestProperty("User-Agent", "MyahBootstrap/261206");
-        if (connection.getResponseCode() != 200) { connection.disconnect(); throw new IOException("Launcher update HTTP failure"); }
-        return connection;
+        for (int hop = 0; hop <= MAX_REDIRECTS; hop++) {
+            if (!allowedHost(url)) throw new IOException("Launcher updates require HTTPS from GitHub");
+            HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
+            TlsPolicy.configure(connection);
+            connection.setInstanceFollowRedirects(false);
+            connection.setConnectTimeout(10000); connection.setReadTimeout(30000);
+            connection.setRequestProperty("User-Agent", "MyahBootstrap/261213");
+            int status = connection.getResponseCode();
+            if (status == 200) return connection;
+            String location = connection.getHeaderField("Location");
+            connection.disconnect();
+            if (status < 300 || status > 399 || location == null) throw new IOException("Launcher update HTTP failure");
+            url = new URL(new URL(url), location).toString();
+        }
+        throw new IOException("Too many launcher update redirects");
+    }
+
+    static boolean allowedHost(String url) {
+        try {
+            URL parsed = new URL(url);
+            String host = parsed.getHost().toLowerCase(java.util.Locale.ROOT);
+            return "https".equals(parsed.getProtocol()) && parsed.getUserInfo() == null
+                && (parsed.getPort() == -1 || parsed.getPort() == 443)
+                && ("github.com".equals(host) || host.endsWith(".githubusercontent.com"));
+        } catch (java.net.MalformedURLException invalid) {
+            return false;
+        }
     }
 
     private static byte[] readLimited(InputStream input, int limit) throws IOException {
