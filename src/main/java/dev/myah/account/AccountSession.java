@@ -64,10 +64,6 @@ public final class AccountSession {
         if (queued != null) replace(queued);
     }
 
-    public static synchronized boolean isScriptCheckActive() {
-        return scriptCheckActive;
-    }
-
     public static UUID offlineUuid(String username) {
         return UUID.nameUUIDFromBytes(("OfflinePlayer:" + username).getBytes(StandardCharsets.UTF_8));
     }

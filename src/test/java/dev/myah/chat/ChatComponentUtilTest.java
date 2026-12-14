@@ -13,12 +13,6 @@ import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 public final class ChatComponentUtilTest {
-    @Test public void doesNotFlattenInteractiveMessages() {
-        ChatComponentText message = new ChatComponentText("[click]");
-        message.setChatStyle(new ChatStyle().setChatClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/test")));
-
-        assertSame(message, ChatComponentUtil.replaceIfSafe(message, "rewritten"));
-    }
 
     @Test public void keepsClickEventsWhenARewriteChangesInteractiveChat() {
         ChatComponentText root = new ChatComponentText("\u00a7aParty \u00a77> ");

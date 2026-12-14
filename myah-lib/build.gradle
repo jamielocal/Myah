@@ -1,0 +1,35 @@
+apply plugin: 'java'
+apply plugin: 'maven'
+
+group = 'dev.myah'
+version = '1.0.0'
+sourceCompatibility = targetCompatibility = '1.8'
+
+repositories { mavenCentral() }
+
+dependencies {
+    // Minecraft 1.8.9 already ships Gson 2.2.4, so the library adds nothing to a mod's size.
+    compileOnly 'com.google.code.gson:gson:2.2.4'
+    testCompile 'com.google.code.gson:gson:2.2.4'
+    testCompile 'junit:junit:4.13.2'
+}
+
+tasks.withType(JavaCompile) { options.encoding = 'UTF-8' }
+
+task sourcesJar(type: Jar) {
+    classifier = 'sources'
+    from sourceSets.main.allSource
+}
+task javadocJar(type: Jar, dependsOn: javadoc) {
+    classifier = 'javadoc'
+    from javadoc.destinationDir
+}
+javadoc { options.encoding = 'UTF-8' }
+artifacts { archives sourcesJar, javadocJar }
+
+// Used by the live protocol check: gradlew -p myah-lib liveCheck -PmyahUrl=ws://127.0.0.1:PORT/v1/socket
+task liveCheck(type: JavaExec) {
+    classpath = sourceSets.test.runtimeClasspath
+    main = 'dev.myah.lib.LiveCheck'
+    args project.findProperty('myahUrl') ?: '', project.findProperty('partnerSecret') ?: ''
+}

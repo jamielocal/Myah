@@ -8,7 +8,6 @@ import dev.myah.ui.UiTheme;
 import dev.myah.ui.component.Button;
 import dev.myah.ui.component.TextField;
 import dev.myah.ui.component.Toggle;
-import dev.myah.ui.component.UiComponent;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.gui.GuiMainMenu;
@@ -109,8 +108,6 @@ public final class ApiSetupScreen extends MyahScreen {
         }
         MyahCore.get().hypixel().clearCache();
         MyahCore.get().urchin().clearCache();
-        MyahCore.get().config().get().setupDismissed = true;
-        MyahCore.get().config().saveSoon();
         status = "Validating in the background…";
         MyahCore.get().validateConfiguredCredentials().whenComplete((result, failure) -> {
             status = failure == null ? "Saved" : "Saved; provider validation is unavailable";
@@ -118,8 +115,6 @@ public final class ApiSetupScreen extends MyahScreen {
     }
 
     private void skip() {
-        MyahCore.get().config().get().setupDismissed = true;
-        MyahCore.get().config().saveSoon();
         close();
     }
 

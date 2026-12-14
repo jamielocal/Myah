@@ -88,12 +88,16 @@ public final class PartyUtilsService {
         return true;
     }
 
-    private void sendParty(String message) { send(dev.myah.chat.PartyMessage.command(message)); }
+    /** Replies to the party through the same bounded outgoing chat queue as commands. */
+    private void sendParty(String message) {
+        dev.myah.chat.LocalChatQueue.send(dev.myah.chat.PartyMessage.command(message),
+            () -> config.automation.partyUtils && onHypixel(), 15000L);
+    }
 
     private void send(String message) {
         Minecraft.getMinecraft().addScheduledTask(() -> {
             Minecraft minecraft = Minecraft.getMinecraft();
-            if (minecraft.thePlayer != null && onHypixel()) minecraft.thePlayer.sendChatMessage(message);
+            if (minecraft.thePlayer != null && onHypixel()) dev.myah.chat.LocalChatQueue.send(message, 10000L);
         });
     }
 

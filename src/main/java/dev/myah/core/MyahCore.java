@@ -191,7 +191,7 @@ public final class MyahCore {
         });
         debugScenarios = new DebugScenarioService(players, notifications, games);
         music = new MusicService(config.get(), executor);
-        cosmetics = new CosmeticsService(minecraftConfigDirectory, config.get(), executor);
+        cosmetics = new CosmeticsService(minecraftConfigDirectory, config.get(), executor, config);
         updates = new UpdateService(config.get(), http, notifications, executor, minecraftConfigDirectory);
         discord = new DiscordRpcService(config.get(), executor, notifications);
         partyAutomation = new PartyAutomationService(config.get(), users);
@@ -229,11 +229,25 @@ public final class MyahCore {
     }
 
     void initialize(BiConsumer<EventBus, Object> events) {
-        events.accept(MinecraftForge.EVENT_BUS, new ClientEvents());
-        events.accept(FMLCommonHandler.instance().bus(), new ClientEvents());
+        // One shared instance: on native Forge both "buses" are the same object, so two instances ran every
+        // handler twice. The repeat registration is ignored there; Lunar's two buses are separate.
+        ClientEvents clientEvents = new ClientEvents();
+        events.accept(MinecraftForge.EVENT_BUS, clientEvents);
+        events.accept(FMLCommonHandler.instance().bus(), clientEvents);
+        // Performance hooks are blocked on OneClient (its own renderer and Forge Compat layer).
+        if (!ClientIdentity.isOneClient()) {
+            dev.myah.performance.PerformanceEvents performance = new dev.myah.performance.PerformanceEvents(config.get());
+            events.accept(MinecraftForge.EVENT_BUS, performance);
+            events.accept(FMLCommonHandler.instance().bus(), performance);
+        }
         register(new CommandMyah());
         register(new CommandPlayer());
         register(new CommandCmdLog());
+        register(new dev.myah.command.CommandShoutMessage());
+        register(new dev.myah.command.CommandOnline());
+        register(new dev.myah.command.CommandPartyShortcut("pt", "transfer"));
+        register(new dev.myah.command.CommandPartyShortcut("pk", "kick"));
+        register(new dev.myah.command.CommandPartyShortcut("pp", "promote"));
         for (String alias : Arrays.asList("stats", "ref", "bind", "4v", "3v", "2v", "1v")) {
             register(new CommandMyah(alias));
         }
@@ -263,6 +277,11 @@ public final class MyahCore {
     public DiscordRpcService discord(){return discord;}
     public PartyAutomationService partyAutomation(){return partyAutomation;}
     public PartyUtilsService partyUtils(){return partyUtils;}
+    private dev.myah.bedwars.SplitReminder splitReminder;
+    public synchronized dev.myah.bedwars.SplitReminder splitReminder() {
+        if (splitReminder == null) splitReminder = new dev.myah.bedwars.SplitReminder(config.get());
+        return splitReminder;
+    }
 
     public CompletableFuture<String> validateConfiguredCredentials() {
         List<CompletableFuture<CredentialValidationResult>> futures = new java.util.ArrayList<CompletableFuture<CredentialValidationResult>>();
@@ -280,10 +299,8 @@ public final class MyahCore {
     }
 
     private void validateScheduledCredentials(){if(hypixel.isEnabled()&&credentials.needsValidation("hypixel",86400000L)||config.get().providers.urchinEnabled&&config.get().providers.urchinUseOwnKey&&credentials.needsValidation("urchin",86400000L))validateConfiguredCredentials();}
-    public boolean needsCredentialSetup(){if(config.get().setupDismissed)return false;for(CredentialProviderRegistration registration:credentialProviders())if(registration.isEnabled()&&requiresCredential(registration)&&!credentials.get(registration.getId()).isConfigured())return true;return false;}
-    private static boolean requiresCredential(CredentialProviderRegistration registration){for(dev.myah.api.CredentialRequirement requirement:registration.getProvider().getCredentialRequirements())if(requirement.isRequired())return true;return false;}
     public void debugNotifications(){notifications.show("Info","A compact informational notification",NotificationType.INFO);notifications.show("Warning","A warning stays monochrome",NotificationType.WARNING);notifications.show("Long notification","This verifies wrapping and stacked notification placement at the current GUI scale.",NotificationType.ERROR);}
     public void setMockFailure(String name){MockFailure f;try{f=MockFailure.valueOf(name);}catch(Exception ignored){f=MockFailure.SUCCESS;}mockStats.setFailure(f);mockFlags.setFailure(f);config.get().developer.mockFailure=f.name();}
-    public void enableMockMode(){config.get().developer.debug=true;config.get().developer.mockProviders=true;setMockFailure("SUCCESS");config.get().setupDismissed=true;config.saveSoon();notifications.show("Mock providers enabled","Using local fake player data; no API requests will be made.",NotificationType.INFO,"mock-enabled");}
+    public void enableMockMode(){config.get().developer.debug=true;config.get().developer.mockProviders=true;setMockFailure("SUCCESS");config.saveSoon();notifications.show("Mock providers enabled","Using local fake player data; no API requests will be made.",NotificationType.INFO,"mock-enabled");}
     public void debugLoadMockData(){enableMockMode();debugScenarios.loadMockData();}
 }

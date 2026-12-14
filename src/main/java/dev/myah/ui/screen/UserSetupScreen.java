@@ -104,7 +104,7 @@ public final class UserSetupScreen extends MyahScreen {
                 Minecraft.getMinecraft().addScheduledTask(() -> {
                     busy = false;
                     if (failure != null) {
-                        dev.myah.debug.MyahLog.enableDebugForFailure("Myah account login", failure);
+                        dev.myah.debug.MyahLog.reportFailure("Myah account login", failure);
                         if (UserService.unavailable(failure)) { users.dismissUnavailableService(); core.config().saveSoon(); close(); return; }
                         status = message(failure);
                         return;

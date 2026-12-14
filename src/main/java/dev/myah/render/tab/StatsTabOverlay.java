@@ -34,7 +34,8 @@ public final class StatsTabOverlay extends GuiPlayerTabOverlay {
         if (!config.tabStats.enabled || info == null || info.getGameProfile() == null || info.getGameProfile().getId() == null) return name;
         TrackedPlayer player = players.get(info.getGameProfile().getId());
         if (player == null) return name;
-        return name + TabStatsFormatter.suffix(player.getStats(), config.tabStats.fkdr, config.tabStats.winstreak, config.tabStats.nicked);
+        return name + TabStatsFormatter.suffix(player.getStats(), config.tabStats.stars, config.tabStats.fkdr,
+            config.tabStats.kdr, config.tabStats.winstreak, config.tabStats.nicked);
     }
 
     /** Called each client tick; installs once per in-game GUI while the module is enabled. */

@@ -5,6 +5,7 @@ import dev.myah.core.MyahCore;
 import dev.myah.render.RenderPrimitives;
 import dev.myah.render.font.FontManager;
 import dev.myah.render.font.QuicksandFontRenderer;
+import dev.myah.ui.BrandLogo;
 import dev.myah.ui.UiTheme;
 import dev.myah.ui.clickgui.ClickGuiCatalog;
 import dev.myah.ui.clickgui.ClickGuiCategory;
@@ -134,15 +135,12 @@ public final class RocketClickGuiScreen extends MyahScreen {
         drawFooter();
     }
 
-    private static final net.minecraft.util.ResourceLocation LOGO =
-        new net.minecraft.util.ResourceLocation("myah", "textures/gui/brand.png");
-
     private void drawBrand() {
         float size = 28F;
         float logoX = 16F;
         float logoY = (HEADER_HEIGHT - size) / 2F;
         ClickGuiRenderer.rounded(logoX - 1F, logoY - 1F, size + 2F, size + 2F, size / 2F + 1F, UiTheme.BORDER);
-        RenderPrimitives.roundedImage(LOGO, logoX, logoY, size, size, size / 2F, ClickGuiRenderer.currentOpacity());
+        RenderPrimitives.roundedImage(BrandLogo.current(), logoX, logoY, size, size, size / 2F, ClickGuiRenderer.currentOpacity());
         QuicksandFontRenderer name = fonts.medium(13F);
         QuicksandFontRenderer meta = fonts.regular(7.5F);
         float textX = logoX + size + 9F;

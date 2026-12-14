@@ -24,6 +24,10 @@ public final class PlayerStatsResult {
     private int finalDeaths;
     private int gamesPlayed;
     private List<PlayerFlag> flags = Collections.emptyList();
+    private long lastLogin;
+    private long lastLogout;
+    private GameModeStats bedWars = GameModeStats.EMPTY;
+    private GameModeStats duels = GameModeStats.EMPTY;
 
     public PlayerStatsResult(UUID uuid, String name, boolean nicked, int stars, double fkdr, double kdr, double wlr, int winstreak, String availability) {
         this(uuid, name, nicked, stars, fkdr, kdr, wlr, winstreak, availability, 0L);
@@ -54,6 +58,20 @@ public final class PlayerStatsResult {
         finalKills = Math.max(0, kills); finalDeaths = Math.max(0, deaths); gamesPlayed = Math.max(0, games); return this;
     }
 
+    /** Raw BedWars and Duels totals for the profile screen; parsed from the same payload. */
+    public PlayerStatsResult withModes(GameModeStats bedWarsStats, GameModeStats duelsStats) {
+        bedWars = bedWarsStats == null ? GameModeStats.EMPTY : bedWarsStats;
+        duels = duelsStats == null ? GameModeStats.EMPTY : duelsStats;
+        return this;
+    }
+
+    /** Hypixel's last join/leave times; 0 when the player hides them or the provider omits them. */
+    public PlayerStatsResult withSession(long login, long logout) {
+        lastLogin = Math.max(0L, login);
+        lastLogout = Math.max(0L, logout);
+        return this;
+    }
+
     public static PlayerStatsResult unavailable(UUID uuid, String name, String reason) { return new PlayerStatsResult(uuid, name, false, 0, 0, 0, 0, 0, reason); }
     public UUID getUuid() { return uuid; }
     public String getName() { return name; }
@@ -71,10 +89,14 @@ public final class PlayerStatsResult {
     public int getFinalDeaths() { return finalDeaths; }
     public int getGamesPlayed() { return gamesPlayed; }
     public List<PlayerFlag> getFlags() { return flags; }
+    public long getLastLogin() { return lastLogin; }
+    public long getLastLogout() { return lastLogout; }
+    public GameModeStats getBedWars() { return bedWars; }
+    public GameModeStats getDuels() { return duels; }
     public boolean isAvailable() { return "AVAILABLE".equals(availability); }
     public PlayerStatsResult asNicked() {
         if (nicked) return this;
         return new PlayerStatsResult(uuid, name, true, stars, fkdr, kdr, wlr, winstreak, availability, firstLogin)
-            .withSocials(socials).withNetworkLevel(networkLevel).withBedWarsTotals(finalKills, finalDeaths, gamesPlayed).withFlags(flags);
+            .withSocials(socials).withNetworkLevel(networkLevel).withBedWarsTotals(finalKills, finalDeaths, gamesPlayed).withFlags(flags).withModes(bedWars, duels).withSession(lastLogin, lastLogout);
     }
 }

@@ -99,7 +99,6 @@ public final class PlayerCheckService {
         });
     }
 
-    static boolean illegalPitch(float pitch) { return !Float.isFinite(pitch) || pitch < -90F || pitch > 90F; }
 
     private static boolean eligible(EntityPlayer player, Minecraft minecraft) {
         if (minecraft.thePlayer == null || minecraft.getNetHandler() == null || player == minecraft.thePlayer

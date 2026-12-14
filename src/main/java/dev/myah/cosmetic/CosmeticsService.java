@@ -33,15 +33,27 @@ public final class CosmeticsService {
     private boolean ready;
     private boolean forceRefresh;
     private final ClothCapeAnimator cloth = new ClothCapeAnimator();
+    private final CosmeticUnlocker unlocker;
+    private final LunarCosmeticBridge lunarCosmetics;
 
-    public CosmeticsService(File configDirectory, MyahConfig config, TaskExecutor executor) {
+    public CosmeticsService(File configDirectory, MyahConfig config, TaskExecutor executor, final dev.myah.config.ConfigStore store) {
         this.config = config;
         this.executor = executor;
         this.directory = configDirectory.toPath().resolve("myah/capes");
+        this.unlocker = new CosmeticUnlocker(config, store == null ? null : new Runnable() {
+            @Override public void run() { store.saveSoon(); }
+        });
+        this.lunarCosmetics = new LunarCosmeticBridge(unlocker);
+        // Injection means Lunar is the host: leave the wardrobe on by default.
+        this.unlocker.forceEnable();
     }
 
+    /** Local-only Lunar cosmetic unlock state; never touches the account or the network. */
+    public CosmeticUnlocker unlocker() { return unlocker; }
+    public LunarCosmeticBridge lunarCosmetics() { return lunarCosmetics; }
     public void tick() {
         cloth.tick(Minecraft.getMinecraft(), config.cosmetics.clothCapes);
+        lunarCosmetics.tick();
         String source;
         try {
             source = config.cosmetics.enabled ? CapeImages.source(config.cosmetics,

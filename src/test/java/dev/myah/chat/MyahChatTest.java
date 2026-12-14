@@ -30,4 +30,8 @@ public final class MyahChatTest {
         String line = MyahChat.formatIrc("myah_user", 42L, "hello");
         org.junit.Assert.assertEquals("[myah_user#42] : hello", line.replaceAll("\\u00a7.", ""));
     }
+    @org.junit.Test public void formatsIrcWithoutATagWhenTheServerSendsNoId() {
+        String line = MyahChat.formatIrc("myah_user", 0L, "hello");
+        org.junit.Assert.assertEquals("[myah_user] : hello", line.replaceAll("\\u00a7.", ""));
+    }
 }

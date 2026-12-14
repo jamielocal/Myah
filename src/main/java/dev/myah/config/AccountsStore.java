@@ -14,6 +14,7 @@ public final class AccountsStore {
     private final Path file;
     private final TaskExecutor executor;
     private AccountsFile values = new AccountsFile();
+    private boolean locked;
 
     public AccountsStore(File minecraftConfigDirectory, TaskExecutor executor) {
         this.file = minecraftConfigDirectory.toPath().resolve("myah").resolve("accounts.json");
@@ -21,7 +22,14 @@ public final class AccountsStore {
     }
 
     public synchronized void load() {
-        values = JsonFiles.read(file, AccountsFile.class, new AccountsFile());
+        try {
+            values = SecretJsonFiles.read(file, AccountsFile.class, new AccountsFile());
+            locked = false;
+        } catch (Exception | LinkageError failure) {
+            locked = true;
+            MyahLog.warn("Accounts are locked; original files are preserved. Restore the encryption key or Windows profile.");
+            return;
+        }
         if (values.accounts == null) values.accounts = new ArrayList<AccountRecord>();
         for (Iterator<AccountRecord> iterator = values.accounts.iterator(); iterator.hasNext();) {
             AccountRecord account = iterator.next();
@@ -31,7 +39,9 @@ public final class AccountsStore {
             if (account.type == null) account.type = "";
             if (account.secret == null) account.secret = "";
             if (account.secondaryStatus == null) account.secondaryStatus = "--";
+            if (account.tags == null) account.tags = new ArrayList<String>();
         }
+        if (java.nio.file.Files.exists(file)) saveAsync();
     }
 
     public synchronized List<AccountRecord> list() {
@@ -73,9 +83,10 @@ public final class AccountsStore {
     }
 
     private void saveAsync() {
+        if (locked) return;
         executor.submit(() -> {
             try {
-                synchronized (AccountsStore.this) { JsonFiles.writeAtomically(file, values); }
+                synchronized (AccountsStore.this) { if (!locked) SecretJsonFiles.write(file, values); }
             } catch (Exception exception) {
                 MyahLog.warn("Could not save accounts", exception);
             }

@@ -19,6 +19,14 @@ public class TabStatsFormatterTest {
     }
 
     @Test
+    public void addsOptionalStarsAndKdr() {
+        String dot = " §8• ";
+        assertEquals(" §7▸ §7[1✫]" + dot + "§6FKD: 11.0" + dot + "§bKDR: 1.0" + dot + "§fWS: 3",
+            TabStatsFormatter.suffix(stats(11D, 3), true, true, true, true, true));
+        assertEquals(" §7▸ §bKDR: 1.0", TabStatsFormatter.suffix(stats(11D, 3), false, false, true, false, true));
+    }
+
+    @Test
     public void omitsUnknownStatsAndMarksNicksWhenEnabled() {
         assertEquals("", TabStatsFormatter.suffix(null, true, true, true));
         assertEquals("", TabStatsFormatter.suffix(PlayerStatsResult.unavailable(UUID.randomUUID(), "Gone", "ERROR"), true, true, true));

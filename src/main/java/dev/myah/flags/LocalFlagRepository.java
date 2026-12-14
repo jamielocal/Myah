@@ -2,7 +2,6 @@ package dev.myah.flags;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
-import com.google.gson.reflect.TypeToken;
 import dev.myah.api.flags.PlayerFlag;
 import dev.myah.api.flags.PlayerFlagResult;
 import dev.myah.core.TaskExecutor;
@@ -89,17 +88,6 @@ public final class LocalFlagRepository {
         LocalPlayerFlag flag = get(uuid);
         if (flag == null) return PlayerFlagResult.empty("local", uuid, "AVAILABLE");
         return new PlayerFlagResult("local", uuid, Collections.singletonList(new PlayerFlag("local", flag.tag, flag.note, 1D, flag.updatedAt)), "AVAILABLE", System.currentTimeMillis());
-    }
-
-    public synchronized void importJson(String json, boolean replace) {
-        LocalFlagFile imported = GSON.fromJson(json, LocalFlagFile.class);
-        if (imported == null || imported.flags == null) throw new IllegalArgumentException("The flag import is empty or malformed");
-        if (replace) flags.clear();
-        for (LocalPlayerFlag flag : imported.flags) {
-            UUID id = UuidNormalizer.parse(flag.uuid);
-            upsert(id, flag.lastKnownName, flag.tag, flag.note);
-        }
-        saveAsync();
     }
 
     public synchronized String exportJson() {

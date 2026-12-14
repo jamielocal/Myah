@@ -1,7 +1,6 @@
 package dev.myah.debug;
 
 import dev.myah.core.MyahCore;
-import dev.myah.config.MyahConfig;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -11,19 +10,11 @@ public final class MyahLog {
     private MyahLog() {
     }
 
-    public static void enableDebugForFailure(String operation, Throwable failure) {
-        if (MyahCore.isAvailable()) {
-            enableDebugForFailure(MyahCore.get().config().get(), operation, failure);
-        }
+    public static void reportFailure(String operation, Throwable failure) {
+        LOGGER.warn(sanitize(operation) + " failed: " + failureDetail(failure));
     }
 
-    public static void enableDebugForFailure(MyahConfig config, String operation, Throwable failure) {
-        if (enableFailureDebug(config)) {
-            if (MyahCore.isAvailable() && MyahCore.get().config().get() == config) {
-                MyahCore.get().config().saveSoon();
-            }
-            LOGGER.info("Debug mode enabled after " + sanitize(operation));
-        }
+    static String failureDetail(Throwable failure) {
         // Exception messages/response bodies may contain credentials. Log type and HTTP status only.
         Throwable cause = failure;
         for (int depth = 0; cause != null && cause.getCause() != null && depth < 16; depth++) {
@@ -36,15 +27,7 @@ public final class MyahLog {
                 detail += " " + status.group();
             }
         }
-        LOGGER.warn(sanitize(operation) + " failed: " + detail);
-    }
-
-    static boolean enableFailureDebug(MyahConfig config) {
-        if (config.developer.debug) {
-            return false;
-        }
-        config.developer.debug = true;
-        return true;
+        return detail;
     }
 
     public static void debug(String message) {
@@ -58,7 +41,7 @@ public final class MyahLog {
     }
 
     public static void warn(String message, Throwable failure) {
-        enableDebugForFailure(message, failure);
+        reportFailure(message, failure);
         LOGGER.warn(sanitize(message), diagnosticCause(failure));
     }
 
@@ -67,7 +50,7 @@ public final class MyahLog {
     }
 
     public static void error(String message, Throwable failure) {
-        enableDebugForFailure(message, failure);
+        reportFailure(message, failure);
         LOGGER.error(sanitize(message), diagnosticCause(failure));
     }
 

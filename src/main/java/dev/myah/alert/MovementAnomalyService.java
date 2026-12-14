@@ -4,7 +4,6 @@ import dev.myah.chat.MyahChat;
 import dev.myah.config.MyahConfig;
 import dev.myah.notification.NotificationManager;
 import dev.myah.notification.NotificationType;
-import java.util.ArrayDeque;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -13,24 +12,23 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.network.NetworkPlayerInfo;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.init.Blocks;
-import net.minecraft.item.ItemBlock;
 import net.minecraft.util.BlockPos;
+import net.minecraft.util.MovingObjectPosition;
+import net.minecraft.util.Vec3;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldSettings;
 
 /** Private visual advisories for movement, combat, placement, and packet-state anomalies. */
 public final class MovementAnomalyService {
     private static final long SAMPLE_GAP_MS = 250L;
-    private static final long SCAFFOLD_WINDOW_MS = 5000L;
-    private static final int SCAFFOLD_PLACEMENTS_REQUIRED = 6;
-    private static final int BRIDGE_BLOCKS_REQUIRED = 6;
+    private static final long BED_SWING_WINDOW_MS = 3000L;
+    private static final int BED_SWINGS_REQUIRED = 2;
 
     private final MyahConfig config;
     private final NotificationManager notifications;
     private final AnticheatMemoryService memory;
     private final java.util.function.BiConsumer<String, String> party;
     private final Map<UUID, Sample> samples = new HashMap<UUID, Sample>();
-    private final Map<UUID, ArrayDeque<Long>> scaffoldPlacements = new HashMap<UUID, ArrayDeque<Long>>();
     private final Map<String, Long> alerts = new HashMap<String, Long>();
     private java.util.function.Predicate<EntityPlayer> ignored = player -> false;
 
@@ -60,7 +58,6 @@ public final class MovementAnomalyService {
         if (previous == null) return;
         if (current.world != previous.world || current.ticksExisted - previous.ticksExisted != 1
             || current.at - previous.at > SAMPLE_GAP_MS || current.teleportedFrom(previous)) {
-            scaffoldPlacements.remove(id);
             return;
         }
 
@@ -71,10 +68,40 @@ public final class MovementAnomalyService {
             }
         }
 
-        current.reach = current.swingStarted(previous) && suspiciousReach(player) ? previous.reach + 1 : 0;
-        current.bedNuker = current.swingStarted(previous) && distantBed(player) ? previous.bedNuker + 1 : 0;
-        if (current.reach >= 2) alert(player, "Reach", "repeated swings beyond visual reach");
-        else if (current.bedNuker >= 2) alert(player, "BedNuker", "repeated swings near a distant bed");
+        // A swing starts on one tick only, so the count has to be carried across the ticks between swings.
+        current.bedSwings = previous.bedSwings;
+        current.lastBedSwingAt = previous.lastBedSwingAt;
+        if (current.swingStarted(previous)) {
+            current.bedSwings = nextBedSwings(previous.bedSwings, previous.lastBedSwingAt, current.at,
+                distantBed(player) && !swingHasTarget(player));
+            current.lastBedSwingAt = current.at;
+        }
+        if (current.bedSwings >= BED_SWINGS_REQUIRED) {
+            current.bedSwings = 0;
+            alert(player, "BedNuker", "repeated swings near a distant bed");
+        }
+    }
+
+    /** Consecutive suspicious swings close together; any ordinary swing or a long pause starts over. */
+    static int nextBedSwings(int swings, long lastAt, long now, boolean suspicious) {
+        if (!suspicious) return 0;
+        return now - lastAt <= BED_SWING_WINDOW_MS ? swings + 1 : 1;
+    }
+
+    /** Swinging at a block in front (mining, placing) or at a nearby player is ordinary play. */
+    private static boolean swingHasTarget(EntityPlayer player) {
+        Vec3 eyes = player.getPositionEyes(1F);
+        Vec3 look = player.getLook(1F);
+        MovingObjectPosition block = player.worldObj.rayTraceBlocks(eyes,
+            eyes.addVector(look.xCoord * 4.5D, look.yCoord * 4.5D, look.zCoord * 4.5D));
+        if (block != null && block.typeOfHit == MovingObjectPosition.MovingObjectType.BLOCK) return true;
+        for (Object value : player.worldObj.playerEntities) if (value instanceof EntityPlayer && value != player) {
+            EntityPlayer other = (EntityPlayer) value;
+            if (!other.isEntityAlive() || player.getDistanceToEntity(other) > 6F) continue;
+            Vec3 toward = other.getPositionEyes(1F).subtract(eyes).normalize();
+            if (toward.dotProduct(look) > .8D) return true;
+        }
+        return false;
     }
 
     private static boolean stasisEligible(EntityPlayer player) {
@@ -109,109 +136,15 @@ public final class MovementAnomalyService {
         return true;
     }
 
-    static boolean reachesBeyondVisualRange(double distance) { return distance > 4.25D && distance < 7.5D; }
-
-    static boolean isScaffoldPosture(boolean ground, double horizontal, float pitch, boolean holdingBlock) {
-        return ground && horizontal > .16D && pitch >= 65F && holdingBlock;
-    }
-
-    private boolean suspiciousReach(EntityPlayer player) {
-        double nearest = Double.MAX_VALUE;
-        for (Object value : player.worldObj.playerEntities) if (value instanceof EntityPlayer && value != player) {
-            EntityPlayer target = (EntityPlayer) value;
-            if (target.isEntityAlive() && !target.isInvisible()) nearest = Math.min(nearest, player.getDistanceToEntity(target));
-        }
-        return reachesBeyondVisualRange(nearest);
-    }
-
-    private boolean suspiciousScaffold(EntityPlayer player, Sample previous, Sample current) {
-        double horizontal = horizontal(previous, player);
-        boolean holdingBlock = player.getHeldItem() != null && player.getHeldItem().getItem() instanceof ItemBlock;
-        if (!holdingBlock || horizontal < .12D) return false;
-        float movementYaw = (float) (Math.toDegrees(Math.atan2(player.posZ - previous.z, player.posX - previous.x)) - 90D);
-        float movementViewDifference = Math.abs(wrapped(current.yaw - movementYaw));
-        boolean atypicalPlacementPosture = (!player.onGround && player.rotationPitch >= 55F)
-            || movementViewDifference >= 95F;
-        return atypicalPlacementPosture && hasNewSupportBlock(previous.blocks, current.blocks, player);
-    }
-
-    private static boolean hasNewSupportBlock(Map<BlockPos, Boolean> previous, Map<BlockPos, Boolean> current,
-                                               EntityPlayer player) {
-        int feetY = (int) Math.floor(player.posY);
-        for (Map.Entry<BlockPos, Boolean> entry : current.entrySet()) {
-            if (!entry.getValue()) continue;
-            Boolean wasSolid = previous.get(entry.getKey());
-            if (wasSolid == null || wasSolid.booleanValue()) continue;
-
-            BlockPos position = entry.getKey();
-            if (position.getY() < feetY - 2 || position.getY() > feetY) continue;
-            double dx = position.getX() + .5D - player.posX;
-            double dz = position.getZ() + .5D - player.posZ;
-            if (dx * dx + dz * dz <= 1.8D * 1.8D) return true;
-        }
-        return false;
-    }
-
-    private static void prunePlacements(ArrayDeque<Long> placements, long now) {
-        while (!placements.isEmpty() && now - placements.peekFirst() > SCAFFOLD_WINDOW_MS) placements.removeFirst();
-    }
-
-    static void recordScaffoldPlacement(ArrayDeque<Long> placements, long now, boolean suspicious, boolean bridge) {
-        if (bridge) placements.clear();
-        else if (suspicious) placements.addLast(now);
-    }
-
-    /** Six consecutive support cells ahead, using movement rather than the player's facing direction. */
-    static boolean hasBridgeAhead(double x, double y, double z, double dx, double dz, Predicate<BlockPos> solid) {
-        if (!Double.isFinite(dx) || !Double.isFinite(dz) || Math.hypot(dx, dz) < .0001D) return false;
-        int feetY = (int) Math.floor(y);
-        // The lower plane also covers a player hopping above an existing bridge.
-        return bridgeAtHeight(x, z, dx, dz, feetY - 1, solid)
-            || bridgeAtHeight(x, z, dx, dz, feetY - 2, solid);
-    }
-
-    private static boolean bridgeAtHeight(double x, double z, double dx, double dz, int y, Predicate<BlockPos> solid) {
-        int blockX = (int) Math.floor(x), blockZ = (int) Math.floor(z);
-        if (!solid.test(new BlockPos(blockX, y, blockZ))) return false;
-        int stepX = dx > 0D ? 1 : dx < 0D ? -1 : 0;
-        int stepZ = dz > 0D ? 1 : dz < 0D ? -1 : 0;
-        double nextX = stepX == 0 ? Double.POSITIVE_INFINITY : ((stepX > 0 ? blockX + 1D : blockX) - x) / dx;
-        double nextZ = stepZ == 0 ? Double.POSITIVE_INFINITY : ((stepZ > 0 ? blockZ + 1D : blockZ) - z) / dz;
-        double intervalX = stepX == 0 ? Double.POSITIVE_INFINITY : 1D / Math.abs(dx);
-        double intervalZ = stepZ == 0 ? Double.POSITIVE_INFINITY : 1D / Math.abs(dz);
-        for (int count = 0; count < BRIDGE_BLOCKS_REQUIRED; count++) {
-            // Walk each intersected grid cell so gaps on shallow diagonal paths are not skipped.
-            double boundary = Math.min(nextX, nextZ);
-            if (nextX <= boundary) { blockX += stepX; nextX += intervalX; }
-            if (nextZ <= boundary) { blockZ += stepZ; nextZ += intervalZ; }
-            if (!solid.test(new BlockPos(blockX, y, blockZ))) return false;
-        }
-        return true;
-    }
-
-    private static Map<BlockPos, Boolean> supportBlocks(EntityPlayer player) {
-        Map<BlockPos, Boolean> blocks = new HashMap<BlockPos, Boolean>();
-        int centerX = (int) Math.floor(player.posX);
-        int centerY = (int) Math.floor(player.posY);
-        int centerZ = (int) Math.floor(player.posZ);
-        for (int x = centerX - 2; x <= centerX + 2; x++) {
-            for (int y = centerY - 2; y <= centerY; y++) {
-                for (int z = centerZ - 2; z <= centerZ + 2; z++) {
-                    BlockPos position = new BlockPos(x, y, z);
-                    boolean solid = player.worldObj.getBlockState(position).getBlock().getMaterial().isSolid();
-                    blocks.put(position, Boolean.valueOf(solid));
-                }
-            }
-        }
-        return blocks;
-    }
+    /** Further than a bed can normally be broken from, but close enough for a nuker. */
+    static boolean distantBedRange(double distance) { return distance > 4.25D && distance < 7.5D; }
 
     private boolean distantBed(EntityPlayer player) {
         int x = (int) Math.floor(player.posX), y = (int) Math.floor(player.posY), z = (int) Math.floor(player.posZ);
         for (int dx = -7; dx <= 7; dx++) for (int dy = -3; dy <= 3; dy++) for (int dz = -7; dz <= 7; dz++) {
             BlockPos position = new BlockPos(x + dx, y + dy, z + dz);
             if (player.worldObj.getBlockState(position).getBlock() == Blocks.bed
-                && reachesBeyondVisualRange(player.getDistance(position.getX(), position.getY(), position.getZ()))) return true;
+                && distantBedRange(player.getDistance(position.getX(), position.getY(), position.getZ()))) return true;
         }
         return false;
     }
@@ -258,18 +191,7 @@ public final class MovementAnomalyService {
 
     public void clear() {
         samples.clear();
-        scaffoldPlacements.clear();
         alerts.clear();
-    }
-
-    private static float wrapped(float angle) {
-        angle %= 360F;
-        return angle >= 180F ? angle - 360F : angle < -180F ? angle + 360F : angle;
-    }
-
-    private static double horizontal(Sample previous, EntityPlayer player) {
-        double x = player.posX - previous.x, z = player.posZ - previous.z;
-        return Math.sqrt(x * x + z * z);
     }
 
     private static final class Sample {
@@ -278,10 +200,10 @@ public final class MovementAnomalyService {
         final boolean swinging;
         final int ticksExisted;
         final long at;
-        final Map<BlockPos, Boolean> blocks;
         final World world;
         StasisTiming stasis = new StasisTiming();
-        int reach, bedNuker, noSlow, autoBlock;
+        int bedSwings;
+        long lastBedSwingAt;
 
         Sample(EntityPlayer player) {
             world = player.worldObj;
@@ -293,7 +215,6 @@ public final class MovementAnomalyService {
             swinging = player.isSwingInProgress;
             ticksExisted = player.ticksExisted;
             at = System.currentTimeMillis();
-            blocks = supportBlocks(player);
         }
 
         boolean teleportedFrom(Sample previous) {

@@ -21,11 +21,15 @@ repositories {
     mavenCentral()
 }
 
+configurations { postQuantum }
+
 dependencies {
     testCompile 'junit:junit:4.13.2'
+    postQuantum 'org.bouncycastle:bcprov-jdk18on:1.87'
+    postQuantum 'org.bouncycastle:bctls-jdk18on:1.87'
 }
 
-version = '261204-main (beta)'
+version = '261213-main (beta)'
 group = 'dev.myah'
 archivesBaseName = 'myah-1.8.9'
 
@@ -37,23 +41,48 @@ minecraft {
 
 sourceCompatibility = targetCompatibility = '1.8'
 sourceSets {
-    agent { java.srcDir 'src/agent/java' }
+    agent {
+        java {
+            srcDirs 'src/agent/java', 'src/main/java'
+            include 'dev/myah/attach/**', 'dev/myah/api/network/BundledCrypto.java',
+                'dev/myah/api/network/CryptoPolicy.java', 'dev/myah/api/network/TlsPolicy.java',
+                'dev/myah/update/UpdateManifest.java', 'dev/myah/update/ReleaseTrust.java'
+        }
+    }
     lunar {
         java.srcDir 'src/lunar/java'
-        compileClasspath = sourceSets.main.compileClasspath
+        compileClasspath = sourceSets.main.output + sourceSets.main.compileClasspath
     }
     lunarTest {
         java.srcDir 'src/lunarTest/java'
-        compileClasspath = sourceSets.lunar.output + sourceSets.main.compileClasspath + configurations.testCompile
+        compileClasspath = sourceSets.lunar.output + sourceSets.main.output + sourceSets.main.compileClasspath + configurations.testCompile
         runtimeClasspath = output + compileClasspath + configurations.testRuntime
     }
-    test { compileClasspath += sourceSets.agent.output; runtimeClasspath += sourceSets.agent.output }
+    tools {
+        java.srcDir 'src/tools/java'
+        compileClasspath = sourceSets.main.compileClasspath
+        runtimeClasspath = output + compileClasspath
+    }
+    test {
+        compileClasspath += sourceSets.agent.output + sourceSets.tools.output
+        runtimeClasspath += sourceSets.agent.output + sourceSets.tools.output
+    }
 }
-compileTestJava.dependsOn agentClasses
+dependencies { agentCompile 'com.google.code.gson:gson:2.2.4' }
+processAgentResources {
+    from('src/main/resources') { include 'assets/myah/update/release-public.pem' }
+    from(configurations.postQuantum) {
+        into 'dev/myah/crypto'
+        rename { it.replace('-jdk18on-1.87', '') }
+    }
+}
+compileTestJava.dependsOn agentClasses, toolsClasses
 
 task runtimeAgentJar(type: Jar) {
     dependsOn agentClasses
-    from sourceSets.agent.output
+    from(sourceSets.agent.output) {
+        exclude 'dev/myah/crypto/**', 'assets/**', 'dev/myah/api/network/**', 'dev/myah/update/**'
+    }
     baseName = 'myah-runtime-agent'
     manifest {
         attributes 'Agent-Class': 'dev.myah.attach.LunarAgentEntry',
@@ -65,6 +94,7 @@ build.dependsOn runtimeAgentJar
 task launcherJar(type: Jar) {
     dependsOn agentClasses
     from sourceSets.agent.output
+    from { configurations.agentCompile.collect { zipTree(it) } }
     baseName = 'myah-launcher'
     manifest {
         attributes 'Agent-Class': 'dev.myah.attach.RuntimeAgent',
@@ -83,10 +113,28 @@ task lunarRuntimeJar(type: Jar) {
     manifest { attributes 'Myah-Runtime': 'lunar-mcp' }
 }
 build.dependsOn lunarRuntimeJar
+/** Badlion runs vanilla's obfuscated names: remap the isolated Lunar build from MCP to notch. */
+task badlionRuntimeJar(type: JavaExec) {
+    dependsOn lunarRuntimeJar, toolsClasses, 'genSrgs'
+    def output = { new File(lunarRuntimeJar.destinationDir, "myah-badlion-1.8.9-${project.version}.jar") }
+    inputs.file { lunarRuntimeJar.archivePath }
+    outputs.file output
+    classpath = sourceSets.tools.runtimeClasspath
+    main = 'dev.myah.tools.NotchRemapper'
+    doFirst {
+        def srgs = tasks.genSrgs
+        def hierarchy = sourceSets.main.compileClasspath.filter { it.name.startsWith('forgeBin') && it.name.endsWith('.jar') }
+        if (hierarchy.isEmpty()) throw new GradleException('The MCP-named Forge jar is missing from the compile classpath')
+        args = [lunarRuntimeJar.archivePath, output(), srgs.mcpToNotch, srgs.notchToMcp, srgs.notchToSrg, 'badlion-notch'] + hierarchy.files
+    }
+}
+build.dependsOn badlionRuntimeJar
 task lunarTest(type: Test) {
-    dependsOn lunarClasses, lunarTestClasses
+    dependsOn classes, lunarClasses, lunarTestClasses
     testClassesDirs = sourceSets.lunarTest.output.classesDirs
     classpath = sourceSets.lunarTest.runtimeClasspath
+    systemProperty 'myah.mainClasses', sourceSets.main.output.classesDirs.asPath
+    systemProperty 'myah.lunarClasses', sourceSets.lunar.output.classesDirs.asPath
 }
 check.dependsOn lunarTest
 if (project.hasProperty('myahOutputDir')) {
@@ -98,6 +146,11 @@ compileJava {
 }
 
 processResources {
+    // Keep the signed provider isolated from Minecraft's older Bouncy Castle classes.
+    from(configurations.postQuantum) {
+        into 'dev/myah/crypto'
+        rename { it.replace('-jdk18on-1.87', '') }
+    }
     inputs.property 'version', project.version
     inputs.property 'mcversion', project.minecraft.version
     from(sourceSets.main.resources.srcDirs) {

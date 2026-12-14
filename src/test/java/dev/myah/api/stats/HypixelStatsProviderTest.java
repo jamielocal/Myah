@@ -45,6 +45,25 @@ public final class HypixelStatsProviderTest {
         assertEquals(0, result.getWinstreak());
     }
 
+    @Test public void parsesBedWarsTotalsAndDuelsForTheProfileScreen() throws Exception {
+        String response = "{\"success\":true,\"player\":{\"displayname\":\"wordscale\",\"stats\":{\"Bedwars\":{"
+            + "\"final_kills_bedwars\":10,\"final_deaths_bedwars\":5,\"kills_bedwars\":40,\"deaths_bedwars\":20,"
+            + "\"wins_bedwars\":7,\"losses_bedwars\":3,\"winstreak\":4},"
+            + "\"Duels\":{\"kills\":300,\"deaths\":150,\"wins\":250,\"losses\":100}}}}";
+
+        PlayerStatsResult result = parse(response);
+
+        assertEquals(40, result.getBedWars().getKills());
+        assertEquals(20, result.getBedWars().getDeaths());
+        assertEquals(7, result.getBedWars().getWins());
+        assertEquals(4, result.getBedWars().getWinstreak());
+        assertTrue(result.getDuels().isPresent());
+        assertEquals(300, result.getDuels().getKills());
+        assertEquals(2.5D, result.getDuels().getWlr(), .0001D);
+        assertEquals(-1, result.getDuels().getWinstreak());
+        assertEquals(250, result.asNicked().getDuels().getWins());
+    }
+
     @Test public void parsesAuroraCachedBedWarsStats() throws Exception {
         String response = "{\"success\":true,\"player\":{\"displayname\":\"wordscale\",\"achievements\":{\"bedwars_level\":10},\"stats\":{\"Bedwars\":{"
             + "\"final_kills_bedwars\":230,\"final_deaths_bedwars\":193,\"kills_bedwars\":600,\"deaths_bedwars\":597,"

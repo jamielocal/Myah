@@ -30,6 +30,8 @@ ModLynx*/
 .agents/
 myah-stats/
 myah-urchin/
+tools/
+pt/
 examples/
 gradle/
 build/
@@ -42,3 +44,13 @@ docs/
 proxies.json
 logs/
 run/
+/default
+/.lunar-launch
+
+# Profiler and game output that lands in the repo root when Minecraft is run from here
+jfr/
+*.jfr
+/assets/
+/mcmod.info
+/pack.mcmeta
+__pycache__/

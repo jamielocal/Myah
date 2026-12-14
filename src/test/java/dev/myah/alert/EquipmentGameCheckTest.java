@@ -8,35 +8,27 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public final class EquipmentGameCheckTest {
-    @Test public void gameStartChatAndSidebarBedsReconcileWithoutDoubleCounting() {
+    @Test public void gameStartChatStartsTheMatchClockOnceAndSurvivesScoreboardGaps() {
         EquipmentGameCheck game = new EquipmentGameCheck(); Object world = new Object();
         game.update(world, BedWarsGameState.PRE_GAME, true, false, 100L);
         game.onChat("Protect your bed and destroy the enemy beds.", 500L);
         game.update(world, BedWarsGameState.IN_GAME, true, false, 700L);
         assertEquals(500L, game.elapsedMillis(1000L));
-        game.onChat("BED DESTRUCTION > Grey Bed was destroyed by Alex!", 1100L);
-        game.observeBedStatus("\u00a77S Gray: \u00a7c✘");
-        game.observeBedStatus("R Red: 2 YOU");
-        game.observeBedStatus("B Blue: ✓");
-        assertEquals(2, game.bedsBroken());
-        game.onChat("Party > Alex: BED DESTRUCTION > Blue Bed was destroyed by Alex!", 1200L);
-        assertEquals(2, game.bedsBroken());
+        game.onChat("Protect your bed and destroy the enemy beds.", 900L);
+        assertEquals(500L, game.elapsedMillis(1000L));
         game.update(world, BedWarsGameState.IN_GAME, false, false, 1500L);
         game.update(world, BedWarsGameState.IN_GAME, true, false, 1600L);
-        assertEquals(2, game.bedsBroken()); assertEquals(1500L, game.elapsedMillis(2000L));
-        game.onChat("All beds have been destroyed!", 2001L);
-        assertEquals(8, game.bedsBroken());
+        assertEquals(1500L, game.elapsedMillis(2000L));
     }
 
     @Test public void matchProgressClearsOnNewQueueAndRejectsForcedStarts() {
         EquipmentGameCheck game = new EquipmentGameCheck(); Object world = new Object();
         game.update(world, BedWarsGameState.PRE_GAME, true, false, 100L);
         game.update(world, BedWarsGameState.IN_GAME, true, false, 200L);
-        game.onChat("BED DESTRUCTION > Red Bed was destroyed by Alex!", 300L);
         game.update(world, BedWarsGameState.ENDED, true, false, 400L);
         game.update(world, BedWarsGameState.PRE_GAME, true, false, 500L);
         game.update(world, BedWarsGameState.IN_GAME, true, false, 600L);
-        assertEquals(0, game.bedsBroken()); assertEquals(100L, game.elapsedMillis(700L));
+        assertEquals(100L, game.elapsedMillis(700L));
         game.reset();
         game.update(world, BedWarsGameState.IN_GAME, true, true, 1000L);
         game.onChat("Protect your bed and destroy the enemy beds.", 1100L);

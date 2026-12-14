@@ -78,6 +78,7 @@ public final class AccountStatusService {
                 if (failure != null) MyahLog.warn("Built-in account check task failed", failure);
                 if (failure == null && result != null && !result.trim().isEmpty()) {
                     account.secondaryStatus = result.trim();
+                    account.statusCheckedAt = System.currentTimeMillis();
                     accounts.upsert(account);
                     MyahLog.debug("Account check saved status " + account.secondaryStatus);
                 } else if (failure != null) {

@@ -4,15 +4,6 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public final class PlayerCheckTimingTest {
-    @Test public void acceptsLegalPitchEndpointsAndRejectsImpossiblePitch() {
-        assertFalse(PlayerCheckService.illegalPitch(90F));
-        assertFalse(PlayerCheckService.illegalPitch(-90F));
-        assertFalse(PlayerCheckService.illegalPitch(0F));
-        assertTrue(PlayerCheckService.illegalPitch(AimCheck.decode((byte) 65)));
-        assertTrue(PlayerCheckService.illegalPitch(AimCheck.decode((byte) -65)));
-        assertTrue(PlayerCheckService.illegalPitch(Float.NaN));
-        assertTrue(PlayerCheckService.illegalPitch(Float.POSITIVE_INFINITY));
-    }
 
     @Test public void autoArmorRequiresThreeSingleSlotUpgradesDuringMovement() {
         AutoArmorTiming check = new AutoArmorTiming();

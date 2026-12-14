@@ -5,6 +5,42 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public final class AlertPartyNotifierTest {
+    @Test public void enabledEquipmentAlertEnqueuesAPartyCommandInsteadOfLocalChat() {
+        dev.myah.chat.LocalChatQueue.clear();
+        try {
+            MyahConfig config = new MyahConfig();
+            config.automation.partyNotifier = true;
+            AlertPartyNotifier notifier = new AlertPartyNotifier(config);
+            Object world = new Object();
+            EquipmentGameCheck game = new EquipmentGameCheck();
+            game.update(world, dev.myah.bedwars.BedWarsGameState.IN_GAME, true, false);
+            notifier.tick(world, true, game);
+            notifier.enqueue("ItemAlerts", "Alex has a Pearl");
+            notifier.tick(world, true, game);
+            assertEquals(1, dev.myah.chat.LocalChatQueue.size());
+            // The outgoing queue deduplicates identical commands, proving the exact queued text.
+            dev.myah.chat.LocalChatQueue.send("/pc [Myah] : Alex has a Pearl");
+            assertEquals(1, dev.myah.chat.LocalChatQueue.size());
+        } finally { dev.myah.chat.LocalChatQueue.clear(); }
+    }
+
+    @Test public void leavingAMatchDropsEquipmentAlertsBeforeTheyReachChat() {
+        dev.myah.chat.LocalChatQueue.clear();
+        try {
+            MyahConfig config = new MyahConfig();
+            config.automation.partyNotifier = true;
+            AlertPartyNotifier notifier = new AlertPartyNotifier(config);
+            Object world = new Object();
+            EquipmentGameCheck game = new EquipmentGameCheck();
+            game.update(world, dev.myah.bedwars.BedWarsGameState.IN_GAME, true, false);
+            notifier.tick(world, true, game);
+            notifier.enqueue("ItemAlerts", "Alex has a Pearl");
+            game.update(world, dev.myah.bedwars.BedWarsGameState.PRE_GAME, true, false);
+            notifier.tick(world, true, game);
+            assertEquals(0, dev.myah.chat.LocalChatQueue.size());
+        } finally { dev.myah.chat.LocalChatQueue.clear(); }
+    }
+
     @Test public void oldEquipmentPartySwitchesAreIgnoredAndEnabledModulesShareAutomatically() {
         MyahConfig config = new com.google.gson.Gson().fromJson("{\"automation\":{\"partyNotifier\":true,\"partyOnItemAlerts\":false,\"partyOnArmorAlerts\":false}}", MyahConfig.class);
         config.migrate();
@@ -16,11 +52,18 @@ public final class AlertPartyNotifierTest {
         config.automation.partyOnAnticheat = false; assertFalse(notifier.enabled("AntiCheat"));
     }
 
-    @Test public void everyNotifierCategoryUsesTheSameMyahPrefix() {
+    @Test public void everyNotifierCategoryUsesTheSamePartyChatCommand() {
         for (String category : new String[]{"ItemAlerts", "ArmorAlerts", "AntiCheat", "Trap", "Bed timer", "Stats"}) {
             assertEquals("/pc [Myah] : Message", AlertPartyNotifier.command(category, "Message"));
         }
-        assertEquals("/pc [Myah] : Bed Gone! in 3m", dev.myah.chat.PartyMessage.command("Bed Gone! in 3m"));
+        assertTrue(dev.myah.chat.PartyMessage.local("Bed Gone! in 3m").endsWith("Bed Gone! in 3m"));
+    }
+
+    @Test public void partyAnnouncementsStripFormattingAndControlCharacters() {
+        for (String category : new String[]{"ItemAlerts", "ArmorAlerts", "AntiCheat", "Trap", "Bed timer", "Stats"}) {
+            assertEquals("/pc [Myah] : Message /other",
+                AlertPartyNotifier.command(category, "\u00a7cMessage\n/other"));
+        }
     }
 
     @Test public void requiresMasterSwitchAndRespectsCategorySwitches() {
@@ -41,9 +84,9 @@ public final class AlertPartyNotifierTest {
     }
 
     @Test public void sendsPlainPartyTextWithinTheVanillaLimit() {
-        assertEquals("/pc [Myah] : Alex has a Pearl", AlertPartyNotifier.command("ItemAlerts", "\u00a7cAlex\u00a7r has a Pearl"));
+        assertEquals("/pc [Myah] : Alex has a Pearl", dev.myah.chat.PartyMessage.command("\u00a7cAlex\u00a7r has a Pearl"));
         String longText = String.join("", java.util.Collections.nCopies(150, "x"));
-        String command = AlertPartyNotifier.command("AntiCheat", longText + "\n/other");
+        String command = dev.myah.chat.PartyMessage.command(longText + "\n/other");
         assertEquals(100, command.length());
         assertTrue(command.endsWith("..."));
         assertFalse(command.contains("\n"));

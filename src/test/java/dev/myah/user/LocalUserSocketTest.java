@@ -17,7 +17,7 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public final class LocalUserSocketTest {
-    @Test public void rejectedAuthenticationAutomaticallyEnablesDebug() throws Exception {
+    @Test public void rejectedAuthenticationLeavesDebugDisabled() throws Exception {
         TaskExecutor executor = new TaskExecutor();
         try (ServerSocket server = new ServerSocket(0)) {
             server.setSoTimeout(4000);
@@ -34,7 +34,7 @@ public final class LocalUserSocketTest {
                 users.signIn("myah_user", "not-important").get(4, TimeUnit.SECONDS);
                 fail("Expected rejected authentication");
             } catch (java.util.concurrent.ExecutionException expected) {
-                assertTrue(config.developer.debug);
+                assertFalse(config.developer.debug);
                 assertFalse(config.developer.debugHud);
             } finally { users.close(); }
             served.get(4, TimeUnit.SECONDS);

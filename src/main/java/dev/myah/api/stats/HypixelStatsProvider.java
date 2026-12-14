@@ -256,12 +256,21 @@ public final class HypixelStatsProvider implements StatsProvider, CredentialAwar
                 if (label.length() <= 32 && reason.length() <= 160) flags.add(new PlayerFlag("myah", label, reason, 1D, longValue(tag, "approvedAt", 0L) * 1000L));
             }
             status = ProviderStatus.AVAILABLE;
-            return new PlayerStatsResult(uuid, name, false, stars, BedWarsStatsMath.ratio(finalKills, finalDeaths), BedWarsStatsMath.ratio(kills, deaths), BedWarsStatsMath.ratio(wins, losses), winstreak, "AVAILABLE", longValue(player, "firstLogin", 0L)).withNetworkLevel(integer(player, "networkLevel", 0)).withBedWarsTotals(finalKills, finalDeaths, wins + losses).withSocials(socials).withFlags(flags);
+            return new PlayerStatsResult(uuid, name, false, stars, BedWarsStatsMath.ratio(finalKills, finalDeaths), BedWarsStatsMath.ratio(kills, deaths), BedWarsStatsMath.ratio(wins, losses), winstreak, "AVAILABLE", longValue(player, "firstLogin", 0L)).withNetworkLevel(integer(player, "networkLevel", 0)).withBedWarsTotals(finalKills, finalDeaths, wins + losses).withSocials(socials).withFlags(flags)
+                .withModes(new GameModeStats(kills, deaths, wins, losses, bedwars.has("winstreak") ? winstreak : -1, stats.has("Bedwars")), duels(stats))
+                .withSession(longValue(player, "lastLogin", 0L), longValue(player, "lastLogout", 0L));
         } catch (Exception exception) {
             status = ProviderStatus.UNAVAILABLE;
             MyahLog.warn("Stats response could not be parsed uuid=" + uuid, exception);
             return PlayerStatsResult.unavailable(uuid, fallbackName, "MALFORMED");
         }
+    }
+
+    /** Overall Duels totals; a missing current_winstreak means the player hides winstreaks. */
+    static GameModeStats duels(JsonObject stats) {
+        JsonObject duels = object(stats, "Duels");
+        return new GameModeStats(integer(duels, "kills", 0), integer(duels, "deaths", 0), integer(duels, "wins", 0),
+            integer(duels, "losses", 0), integer(duels, "current_winstreak", -1), stats != null && stats.has("Duels"));
     }
 
     private static JsonObject object(JsonObject parent, String key) { return parent != null && parent.has(key) && parent.get(key).isJsonObject() ? parent.getAsJsonObject(key) : new JsonObject(); }

@@ -12,30 +12,47 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
-/** Packaged native route for Lunar JVMs omitted by the Java Attach API. */
+/** Packaged native route for Lunar and Badlion JVMs, which disable the Java Attach API. */
 final class NativeLunarLauncher {
     private NativeLunarLauncher() { }
+
+    /** Clients that run Myah in an isolated loader through the native agent. */
+    enum Client {
+        LUNAR("Lunar", "Lunar 1.8.9", "myah-lunar-1.8.9-*.jar", "plain Lunar compatibility build",
+            "(?i)(?:^|\\s)com\\.moonsworth\\.lunar\\.[A-Za-z0-9_.$]+"),
+        // Badlion's launcher puts its versioned game jar on the classpath; only 1.8.9 is supported.
+        BADLION("Badlion", "Badlion Client 1.8.9", "myah-badlion-1.8.9-*.jar", "Badlion compatibility build",
+            "(?i)[\\\\/]BLClient[\\\\/][^\\\\/;]+[\\\\/]1\\.8\\.9[\\\\/]BLClient\\.jar");
+
+        final String label, product, jarGlob, jarDescription, commandLinePattern;
+
+        Client(String label, String product, String jarGlob, String jarDescription, String commandLinePattern) {
+            this.label = label; this.product = product; this.jarGlob = jarGlob;
+            this.jarDescription = jarDescription; this.commandLinePattern = commandLinePattern;
+        }
+    }
 
     static boolean available(Path directory) {
         return Files.isRegularFile(directory.resolve("myah-native-loader.exe"))
             && Files.isRegularFile(directory.resolve("myah-native-agent.dll"));
     }
 
-    static void run(MyahLauncher.Options options, Path directory) throws Exception {
+    static void run(MyahLauncher.Options options, Path directory, Client client) throws Exception {
         if (!available(directory)) {
-            throw new IllegalArgumentException("The packaged native Lunar loader is missing. Use a complete Myah Launcher package with its adjacent native files.");
+            throw new IllegalArgumentException("The packaged native loader is missing. Use a complete Myah Launcher package with its adjacent native files.");
         }
         Path agent = bundled(directory, "myah-runtime-agent*.jar", "runtime agent");
         String pid = options.pid;
         if (pid == null) {
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(options.waitSeconds);
             do {
-                pid = selectProcessId(discoverWindowsProcesses());
+                pid = selectProcessId(discoverWindowsProcesses(client), client);
                 if (pid != null || System.nanoTime() >= deadline) break;
                 Thread.sleep(500L);
             } while (true);
         }
-        if (pid == null) throw new IllegalArgumentException("No running Lunar JVM found. Start Lunar 1.8.9 or select its Java PID with --pid.");
+        if (pid == null) throw new IllegalArgumentException("No running " + client.label + " JVM found. Start "
+            + client.product + " or select its Java PID with --pid.");
         Path executable = directory.resolve("myah-native-loader.exe");
         if (options.probe) {
             invoke(executable, pid, agent, "--probe", null);
@@ -46,13 +63,14 @@ final class NativeLunarLauncher {
             return;
         }
         Path mod = AttachLauncher.validateMod(options.mod == null
-            ? bundled(directory, "myah-lunar-1.8.9-*.jar", "plain Lunar compatibility build").toString() : options.mod);
+            ? bundled(directory, client.jarGlob, client.jarDescription).toString() : options.mod);
+        LauncherIntegrity.verifyMod(mod);
         invoke(executable, pid, agent, "--mod", mod);
         if (RuntimeAgent.isLunarJar(mod)) {
             String first = invoke(executable, pid, agent, "--probe", null);
             requireHealthy(first);
             long firstTicks = ticks(first);
-            if (firstTicks < 0) throw new IllegalArgumentException("Myah's Lunar probe returned no usable client tick counter.");
+            if (firstTicks < 0) throw new IllegalArgumentException("Myah's " + client.label + " probe returned no usable client tick counter.");
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5L);
             boolean ticking = false;
             do {
@@ -61,11 +79,12 @@ final class NativeLunarLauncher {
                 requireHealthy(next);
                 if (ticks(next) > firstTicks) { ticking = true; break; }
             } while (System.nanoTime() < deadline);
-            if (!ticking) throw new IllegalArgumentException("Myah initialized but its client ticks did not advance. Keep Lunar responsive and check the bridge diagnostics.");
+            if (!ticking) throw new IllegalArgumentException("Myah initialized but its client ticks did not advance. Keep "
+                + client.label + " responsive and check the bridge diagnostics.");
             invoke(executable, pid, agent, "--open-gui", null);
-            System.out.println("Myah is active in Lunar with ready hooks and advancing client ticks (PID " + pid + ").");
+            System.out.println("Myah is active in " + client.label + " with ready hooks and advancing client ticks (PID " + pid + ").");
         } else {
-            System.out.println("Myah Forge runtime startup accepted in Lunar (PID " + pid + ").");
+            System.out.println("Myah Forge runtime startup accepted in " + client.label + " (PID " + pid + ").");
         }
     }
 
@@ -106,7 +125,7 @@ final class NativeLunarLauncher {
             throw new IllegalArgumentException("The native loader timed out. Its JVM worker may still be running; wait for it to finish before retrying.");
         }
         if (child.exitValue() != 0) {
-            throw new IllegalArgumentException("The native Lunar request failed. Check the native loader output and the client's [MYAH ATTACH] diagnostics.");
+            throw new IllegalArgumentException("The native request failed. Check the native loader output and the client's [MYAH ATTACH] diagnostics.");
         }
         reader.join(1000L);
         return output.toString();
@@ -114,7 +133,7 @@ final class NativeLunarLauncher {
 
     static void requireHealthy(String report) {
         if (!"true".equals(field(report, "myah.lunar.active")) || !"ready".equals(field(report, "myah.lunar.events"))) {
-            throw new IllegalArgumentException("Myah's Lunar bridge is not healthy. The probe must report active=true and events=ready.");
+            throw new IllegalArgumentException("Myah's compatibility bridge is not healthy. The probe must report active=true and events=ready.");
         }
     }
 
@@ -139,8 +158,8 @@ final class NativeLunarLauncher {
         return arguments;
     }
 
-    static String selectProcessId(List<String> ids) {
-        if (ids.size() > 1) throw new IllegalArgumentException("Multiple Lunar JVMs are running. Select one with --pid.");
+    static String selectProcessId(List<String> ids, Client client) {
+        if (ids.size() > 1) throw new IllegalArgumentException("Multiple " + client.label + " JVMs are running. Select one with --pid.");
         return ids.isEmpty() ? null : ids.get(0);
     }
 
@@ -153,7 +172,7 @@ final class NativeLunarLauncher {
         return new ArrayList<String>(ids);
     }
 
-    static List<String> discoverWindowsProcesses() throws Exception {
+    static List<String> discoverWindowsProcesses(Client client) throws Exception {
         if (!System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("windows")) {
             return new ArrayList<String>();
         }
@@ -163,7 +182,7 @@ final class NativeLunarLauncher {
         // Only PIDs leave PowerShell; command lines and authentication arguments are never printed.
         String script = "Get-CimInstance Win32_Process | "
             + "Where-Object { ($_.Name -eq 'java.exe' -or $_.Name -eq 'javaw.exe') -and "
-            + "$_.CommandLine -match '(?i)(?:^|\\s)com\\.moonsworth\\.lunar\\.[A-Za-z0-9_.$]+' } | "
+            + "$_.CommandLine -match '" + client.commandLinePattern.replace("'", "''") + "' } | "
             + "ForEach-Object { $_.ProcessId }";
         Process query = new ProcessBuilder(powershell.toString(), "-NoProfile", "-NonInteractive", "-Command", script)
             .redirectErrorStream(true).start();

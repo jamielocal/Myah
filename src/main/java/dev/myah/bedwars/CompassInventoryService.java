@@ -70,11 +70,12 @@ public final class CompassInventoryService {
 
     static Move findMove(Container container, IInventory playerInventory, Item compass) {
         Slot source = null;
+        int sourceIndex = -1;
         for (Slot slot : container.inventorySlots) {
-            int index = slot.getSlotIndex();
-            if (slot.inventory == playerInventory && index >= 0 && index < 9 && slot.getHasStack()
-                && slot.getStack().getItem() == compass) {
+            int index = playerIndex(slot, playerInventory);
+            if (index >= 0 && index < 9 && slot.getHasStack() && slot.getStack().getItem() == compass) {
                 source = slot;
+                sourceIndex = index;
                 break;
             }
         }
@@ -83,13 +84,22 @@ public final class CompassInventoryService {
         }
         ItemStack stack = source.getStack();
         for (Slot slot : container.inventorySlots) {
-            int index = slot.getSlotIndex();
-            if (slot.inventory == playerInventory && index >= 9 && index < 36
-                && !slot.getHasStack() && slot.isItemValid(stack)) {
-                return new Move(source.slotNumber, slot.slotNumber, source.getSlotIndex());
+            int index = playerIndex(slot, playerInventory);
+            if (index >= 9 && index < 36 && !slot.getHasStack() && slot.isItemValid(stack)) {
+                return new Move(source.slotNumber, slot.slotNumber, sourceIndex);
             }
         }
         return null;
+    }
+
+    /**
+     * The slot's index within the player inventory, or -1. Uses vanilla {@code isHere} rather than Forge's
+     * {@code getSlotIndex}, which does not exist on Lunar or Badlion.
+     */
+    static int playerIndex(Slot slot, IInventory playerInventory) {
+        if (slot.inventory != playerInventory) return -1;
+        for (int index = 0; index < 36; index++) if (slot.isHere(playerInventory, index)) return index;
+        return -1;
     }
 
     static final class Move {

@@ -33,7 +33,6 @@ public final class ItemAlertService {
     private final MyahConfig config;
     private final NotificationManager notifications;
     private final java.util.function.BiConsumer<String, String> party;
-    private final EarlyItemRule early;
     private final Map<UUID, EnumSet<Alert>> seen = new HashMap<UUID, EnumSet<Alert>>();
     private final Map<UUID, Set<String>> seenPotions = new HashMap<UUID, Set<String>>();
     private long match = Long.MIN_VALUE;
@@ -53,7 +52,6 @@ public final class ItemAlertService {
         this.config = config;
         this.notifications = notifications;
         this.party = party;
-        this.early = new EarlyItemRule(config);
     }
 
     public void tick(Minecraft minecraft, EquipmentGameCheck game) {
@@ -67,13 +65,10 @@ public final class ItemAlertService {
             net.minecraft.util.ResourceLocation name = Item.itemRegistry.getNameForObject(held.getItem());
             EnumSet<Alert> discovered = discoveries(player.getUniqueID(), name == null ? "" : name.toString(),
                 held.getItem() instanceof ItemSword, held.isItemEnchanted(), potion);
-            String earlyFlag = early.observe(player.getUniqueID(), name == null ? "" : name.toString(), held.stackSize,
-                potion, game, EquipmentGameCheck.now());
-            if (!discovered.isEmpty() || earlyFlag != null) {
-                String message = !discovered.isEmpty() ? discoveryMessage(player.getName(), discovered, potion) : player.getName();
-                if (earlyFlag != null) message += "; " + earlyFlag;
+            if (!discovered.isEmpty()) {
+                String message = discoveryMessage(player.getName(), discovered, potion);
                 notifications.show("ItemAlerts", message, NotificationType.WARNING,
-                    "item-alert-" + player.getUniqueID() + "-" + name + "-" + discovered + "-" + potionIdentity(potion) + "-" + (earlyFlag != null));
+                    "item-alert-" + player.getUniqueID() + "-" + name + "-" + discovered + "-" + potionIdentity(potion));
                 MyahChat.info("ItemAlerts | " + message);
                 party.accept("ItemAlerts", message);
             }
@@ -81,7 +76,6 @@ public final class ItemAlertService {
     }
 
     void updateGame(EquipmentGameCheck game) {
-        early.updateGame(game);
         if (match != game.match()) { seen.clear(); seenPotions.clear(); match = game.match(); }
     }
 
@@ -159,5 +153,5 @@ public final class ItemAlertService {
         return result;
     }
 
-    public void reset() { seen.clear(); seenPotions.clear(); early.reset(); match = Long.MIN_VALUE; }
+    public void reset() { seen.clear(); seenPotions.clear(); match = Long.MIN_VALUE; }
 }

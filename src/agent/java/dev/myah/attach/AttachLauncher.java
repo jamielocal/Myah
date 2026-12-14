@@ -27,10 +27,22 @@ public final class AttachLauncher {
         Object target = attach(virtualMachine, processId);
         try {
             java.lang.reflect.Method properties = virtualMachine.getMethod("getSystemProperties");
-            checkPreviousInitialization(readStatus(properties, target));
-            virtualMachine.getMethod("loadAgent", String.class, String.class)
-                .invoke(target, agent.getAbsolutePath(), mod.toString());
+            String before = readStatus(properties, target);
+            checkPreviousInitialization(before);
+            Throwable loadFailure = null;
+            try {
+                virtualMachine.getMethod("loadAgent", String.class, String.class)
+                    .invoke(target, agent.getAbsolutePath(), mod.toString());
+            } catch (InvocationTargetException failure) {
+                // The packaged Java 17 attach client misreports a Java 8 target's successful agent run
+                // (Forge 1.8.9, OneClient); the status the agent itself set is authoritative.
+                loadFailure = failure.getCause();
+            }
             String status = readStatus(properties, target);
+            if (loadFailure != null && !acceptsMisreportedLoad(status)) {
+                throw new IllegalStateException("Myah could not initialize (" + loadFailure.getClass().getSimpleName()
+                    + "); check the client's [MYAH ATTACH] log entries.", loadFailure);
+            }
             checkPreviousInitialization(status);
             if ("unsupported-lunar".equals(status)) {
                 throw new IllegalArgumentException("This Lunar runtime has no loaded Forge layer. Myah's experimental runtime path requires Lunar 1.8.9 with the Forge loader; standard Lunar needs an event compatibility bridge.");
@@ -94,6 +106,9 @@ public final class AttachLauncher {
             throw failure;
         }
     }
+
+    /** A load error is only a misreport when the agent actually ran and recorded a status. */
+    static boolean acceptsMisreportedLoad(String status) { return status != null; }
 
     static void checkPreviousInitialization(String status) {
         if ("failed".equals(status)) {

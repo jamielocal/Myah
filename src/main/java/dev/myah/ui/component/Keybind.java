@@ -1,6 +1,5 @@
 package dev.myah.ui.component;
 
-import dev.myah.render.RenderPrimitives;
 import dev.myah.render.font.FontManager;
 import dev.myah.render.font.QuicksandFontRenderer;
 import dev.myah.ui.UiTheme;

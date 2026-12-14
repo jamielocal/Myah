@@ -2,6 +2,7 @@ package dev.myah.core;
 
 import dev.myah.compat.lunar.LunarEventBridge;
 import dev.myah.compat.lunar.LunarGameplayBridge;
+import dev.myah.cosmetic.LunarCosmeticBridge;
 import java.io.File;
 import java.lang.instrument.Instrumentation;
 import java.util.List;
@@ -31,6 +32,7 @@ public final class LunarBootstrap {
                     MyahCore.get().initialize();
                     LunarEventBridge.install(instrumentation);
                     LunarGameplayBridge.install(instrumentation);
+                    LunarCosmeticBridge.install(instrumentation);
                     ViewModelHook.installLunar(instrumentation);
                     MyahCore.get().postInitialize();
                     System.setProperty("myah.lunar.active", "true");

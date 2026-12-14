@@ -8,13 +8,6 @@ import net.minecraft.util.IChatComponent;
 public final class ChatComponentUtil {
     private ChatComponentUtil() { }
 
-    public static IChatComponent replaceIfSafe(IChatComponent original, String replacement) {
-        if (original == null || replacement == null || replacement.equals(original.getFormattedText()) || hasInteraction(original)) {
-            return original;
-        }
-        return new ChatComponentText(replacement);
-    }
-
     /**
      * Applies a text rewrite to a chat message. A plain message is flattened as before, which lets a
      * rewrite span sibling components. A message carrying click or hover events - every in-game

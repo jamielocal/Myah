@@ -15,17 +15,6 @@ public final class Glyphs {
         }
     }
 
-    /** Left pointing arrow with a short shaft, used by the page back control. */
-    public static void backArrow(float centerX, float centerY, float size, int color) {
-        int steps = Math.max(2, Math.round(size));
-        for (int index = 0; index < steps; index++) {
-            float x = centerX - size / 2F + index;
-            ClickGuiRenderer.rounded(x, centerY - steps + index, 1.3F, 1.3F, .65F, color);
-            ClickGuiRenderer.rounded(x, centerY + steps - index - 1.3F, 1.3F, 1.3F, .65F, color);
-        }
-        ClickGuiRenderer.rounded(centerX - size / 2F, centerY - .65F, size * 1.6F, 1.3F, .65F, color);
-    }
-
     /** Three stacked bars, the rail icon for the module list. */
     public static void listIcon(float x, float y, float size, int color) {
         float bar = Math.max(1.6F, size / 7F);

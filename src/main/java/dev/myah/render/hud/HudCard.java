@@ -14,16 +14,21 @@ final class HudCard {
 
     static void draw(QuicksandFontRenderer font, QuicksandFontRenderer titleFont, float x, float y, String title,
                      String[] labels, String[] values, int[] labelColors, int opacity) {
+        draw(font, titleFont, x, y, title, labels, values, labelColors, opacity, HEIGHT);
+    }
+
+    static void draw(QuicksandFontRenderer font, QuicksandFontRenderer titleFont, float x, float y, String title,
+                     String[] labels, String[] values, int[] labelColors, int opacity, float height) {
         int surface = Math.max(0, Math.min(255, opacity)) << 24 | 0x0C0D12;
-        RenderPrimitives.roundedRect(x, y, WIDTH, HEIGHT, 9F, RenderPrimitives.withAlpha(0xFF2A2E38, Math.min(255, opacity + 20)));
-        RenderPrimitives.roundedRect(x + .5F, y + .5F, WIDTH - 1F, HEIGHT - 1F, 8.5F, surface);
+        RenderPrimitives.roundedRect(x, y, WIDTH, height, 9F, RenderPrimitives.withAlpha(0xFF2A2E38, Math.min(255, opacity + 20)));
+        RenderPrimitives.roundedRect(x + .5F, y + .5F, WIDTH - 1F, height - 1F, 8.5F, surface);
         float headerCenter = y + HEADER / 2F + 1F;
         RenderPrimitives.roundedRect(x + 9F, headerCenter - 3F, 6F, 6F, 3F, ACCENT);
         titleFont.draw(title, x + 20F, headerCenter - titleFont.opticalCenterY("A"), 0xFFECEDF2);
         String brand = "myah";
         font.draw(brand, x + WIDTH - 9F - font.width(brand), headerCenter - font.opticalCenterY("m"), 0xFF6B7080);
         RenderPrimitives.rect(x + 9F, y + HEADER, WIDTH - 18F, 1F, 0x14FFFFFF);
-        float rowHeight = (HEIGHT - HEADER - 6F) / labels.length;
+        float rowHeight = (height - HEADER - 6F) / Math.max(1, labels.length);
         for (int index = 0; index < labels.length; index++) {
             float center = y + HEADER + 3F + rowHeight * index + rowHeight / 2F;
             int labelColor = labelColors == null ? 0xFFA3A8B5 : labelColors[index];

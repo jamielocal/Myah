@@ -40,6 +40,8 @@ public final class UserService {
     /** Legacy key cleared on load; passwords are never retained for automatic login. */
     private static final String PASSWORD_KEY = "myah-user-password";
     static final String USER_SERVICE_URL = MyahConfig.USER_SERVICE_URL;
+    /** The "client" field the service records; only this mod sends "official". */
+    static final String CLIENT_NAME = "official";
     private static final long PRESENCE_INTERVAL_MS = 45000L;
     private static final long PRESENCE_UPDATE_DELAY_MS = 500L;
     private static final long LOOKUP_INTERVAL_MS = 2000L;
@@ -65,6 +67,8 @@ public final class UserService {
     private CompletableFuture<HttpResponse> presenceRequest = CompletableFuture.completedFuture(null);
     private boolean sendPresenceOnJoin = true;
     private volatile boolean lookupPending;
+    /** Rotates through large lobbies 80 names at a time; the server accepts at most 80 per lookup. */
+    private int lookupCursor;
     private long lastFriendsLookup;
     private volatile long friendsBackoffUntil;
     private volatile boolean friendsLookupPending;
@@ -171,18 +175,6 @@ public final class UserService {
     }
 
     public void useGuest() {
-        config.users.setupComplete = true;
-        config.users.mode = MyahConfig.USER_MODE_GUEST;
-        config.users.username = "";
-        config.users.role = "";
-        config.users.ircEnabled = false;
-        credentials.setSecret(TOKEN_KEY, "");
-        credentials.setSecret(USERNAME_KEY, "");
-        credentials.setSecret(PASSWORD_KEY, "");
-        resetConnectionState();
-    }
-
-    public void signOut() {
         config.users.setupComplete = true;
         config.users.mode = MyahConfig.USER_MODE_GUEST;
         config.users.username = "";
@@ -305,8 +297,13 @@ public final class UserService {
         }
         if (lookupPending || now < lookupBackoffUntil || now - lastLookup < LOOKUP_INTERVAL_MS) return;
         final List<TrackedPlayer> snapshot = new ArrayList<TrackedPlayer>(players);
+        List<String> candidates = lookupNames(minecraft, snapshot);
+        final Set<String> present = new java.util.HashSet<String>();
+        for (String name : candidates) present.add(name.toLowerCase(Locale.ROOT));
+        final List<String> batch = rotatingBatch(candidates, lookupCursor, LOOKUP_BATCH);
+        lookupCursor = candidates.size() <= LOOKUP_BATCH ? 0 : (lookupCursor + LOOKUP_BATCH) % candidates.size();
         JsonArray names = new JsonArray();
-        for (String name : lookupNames(minecraft, snapshot)) names.add(new com.google.gson.JsonPrimitive(name));
+        for (String name : batch) names.add(new com.google.gson.JsonPrimitive(name));
         JsonObject body = new JsonObject();
         body.add("names", names);
         final long lookupGeneration = connectionGeneration;
@@ -331,8 +328,9 @@ public final class UserService {
                     if (Minecraft.getMinecraft().thePlayer != null) {
                         visible.remove(Minecraft.getMinecraft().thePlayer.getName().toLowerCase(Locale.ROOT));
                     }
-                    remoteProfiles = visible;
-                    applyMarkers(snapshot, visible);
+                    Map<String, PresenceProfile> merged = mergeProfiles(remoteProfiles, batch, visible, present);
+                    remoteProfiles = merged;
+                    applyMarkers(snapshot, merged);
                 }
             });
         });
@@ -346,6 +344,7 @@ public final class UserService {
 
     private void publishPresence(Minecraft minecraft) {
         JsonObject body = new JsonObject();
+        body.addProperty("client", CLIENT_NAME);
         body.addProperty("minecraftName", minecraft.thePlayer.getName());
         body.addProperty("displayName", config.fakers.nickHide ? config.fakers.fakeName : "");
         body.addProperty("rank", config.fakers.rankFaker ? config.fakers.displayedRank() : "");
@@ -515,6 +514,8 @@ public final class UserService {
         if (minecraft.theWorld != null) {
             for (Object value : minecraft.theWorld.playerEntities) {
                 if (value instanceof EntityPlayer) {
+                    // Hypixel lobby NPCs are player entities with version-2 UUIDs; real accounts use version 4.
+                    if (((EntityPlayer) value).getUniqueID() != null && ((EntityPlayer) value).getUniqueID().version() == 2) continue;
                     String name = ((EntityPlayer) value).getName();
                     loadedNames.add(name.toLowerCase(Locale.ROOT));
                     worldNames.add(name);
@@ -535,18 +536,47 @@ public final class UserService {
         for (TrackedPlayer player : trackedPlayers) {
             trackedNames.add(player.getName());
         }
-        return presenceLookupNames(worldNames, tabNames, trackedNames);
+        return presenceLookupNames(worldNames, tabNames, trackedNames, LOOKUP_CANDIDATES);
+    }
+
+    static final int LOOKUP_BATCH = 80;
+    private static final int LOOKUP_CANDIDATES = 400;
+
+    /** Up to {@code max} names starting at {@code cursor}, wrapping, so every player is eventually queried. */
+    static List<String> rotatingBatch(List<String> names, int cursor, int max) {
+        if (names.size() <= max) return new ArrayList<String>(names);
+        List<String> batch = new ArrayList<String>(max);
+        int start = Math.floorMod(cursor, names.size());
+        for (int index = 0; index < max; index++) batch.add(names.get((start + index) % names.size()));
+        return batch;
+    }
+
+    /**
+     * Keeps profiles learned from earlier pages, replaces the queried page with the server's answer,
+     * and forgets players who are no longer in the world or tab list.
+     */
+    static Map<String, PresenceProfile> mergeProfiles(Map<String, PresenceProfile> previous, Collection<String> queried,
+                                                      Map<String, PresenceProfile> answered, Set<String> present) {
+        Map<String, PresenceProfile> merged = new HashMap<String, PresenceProfile>(previous);
+        for (String name : queried) merged.remove(name.toLowerCase(Locale.ROOT));
+        merged.putAll(answered);
+        merged.keySet().retainAll(present);
+        return merged;
     }
 
     /** Visible world players take priority over a game-specific overlay roster. */
     static List<String> presenceLookupNames(Collection<String> world, Collection<String> tab, Collection<String> tracked) {
+        return presenceLookupNames(world, tab, tracked, LOOKUP_BATCH);
+    }
+
+    static List<String> presenceLookupNames(Collection<String> world, Collection<String> tab, Collection<String> tracked, int limit) {
         Map<String, String> names = new java.util.LinkedHashMap<String, String>();
         for (Collection<String> group : java.util.Arrays.asList(world, tab, tracked)) {
             for (String name : group) {
                 if (validMinecraftName(name)) {
                     names.putIfAbsent(name.toLowerCase(Locale.ROOT), name);
                 }
-                if (names.size() == 80) {
+                if (names.size() == limit) {
                     return new ArrayList<String>(names.values());
                 }
             }
@@ -585,6 +615,7 @@ public final class UserService {
         JsonObject body = new JsonObject();
         body.addProperty("username", username);
         body.addProperty("password", password);
+        body.addProperty("client", CLIENT_NAME);
         return request(path, body.toString(), "")
             .thenApply(new Function<HttpResponse, SignInResult>() {
                 @Override public SignInResult apply(HttpResponse response) {
@@ -599,7 +630,7 @@ public final class UserService {
                     catch (Exception exception) { throw new IllegalArgumentException("Server returned an invalid sign-in response"); }
                 }
             }).whenComplete((result, failure) -> {
-                if (failure != null) MyahLog.enableDebugForFailure(config, "Myah user authentication", failure);
+                if (failure != null) MyahLog.reportFailure("Myah user authentication", failure);
             });
     }
 
@@ -624,6 +655,8 @@ public final class UserService {
         return remoteProfiles.get(minecraftName.toLowerCase(Locale.ROOT));
     }
 
+    public boolean hasRemoteProfiles() { return !remoteProfiles.isEmpty(); }
+
     public String remoteDisplayName(String minecraftName, String fallback) {
         PresenceProfile profile = remoteProfile(minecraftName);
         return profile == null ? fallback : replaceRemoteIdentity(fallback, minecraftName, profile, true, config.users.showUsernames);
@@ -639,18 +672,6 @@ public final class UserService {
         return result;
     }
 
-    static String formatProfile(PresenceProfile profile, String fallback) {
-        String name = profile.displayName.isEmpty() ? fallback : profile.displayName;
-        if (!profile.username.isEmpty()) name += " (" + profile.username + ')';
-        return profile.rank.isEmpty() ? name : "[" + profile.rank + "] " + name;
-    }
-
-    static boolean isPartyText(String text) {
-        String plain = EnumChatFormatting.getTextWithoutFormattingCodes(text == null ? "" : text).trim().toLowerCase(Locale.ROOT);
-        return plain.startsWith("party >") || plain.startsWith("party members") || plain.startsWith("party leader")
-            || plain.startsWith("party moderators") || plain.startsWith("party officers");
-    }
-
     static String replaceRemoteIdentity(String text, String minecraftName, PresenceProfile profile) {
         return replaceRemoteIdentity(text, minecraftName, profile, true, true);
     }
@@ -664,13 +685,10 @@ public final class UserService {
         String formatting = "(?:\u00a7[0-9A-FK-ORa-fk-or])*";
         String transformed = text;
         if (profile.stars > 0) transformed = replaceStars(transformed, minecraftName, profile.stars, formatting);
-        boolean rankReplaced = false;
-        if (!profile.rank.isEmpty()) {
-            rankReplaced = hasRankBeforeName(transformed, minecraftName, formatting);
-            transformed = replaceRank(transformed, minecraftName, profile.rank, formatting);
-        }
-        Pattern identity = Pattern.compile("(?i)(?<![A-Za-z0-9_])" + Pattern.quote(minecraftName) + "(?![A-Za-z0-9_])");
+        if (!profile.rank.isEmpty()) transformed = replaceRank(transformed, minecraftName, profile.rank, formatting);
+        Pattern identity = Pattern.compile("(?i)(?:(?<![A-Za-z0-9_])|(?<=\u00a7[0-9A-FK-ORa-fk-or]))" + Pattern.quote(minecraftName) + "(?![A-Za-z0-9_])");
         Matcher matcher = identity.matcher(transformed);
+        int body = messageBodyStart(transformed);
         StringBuffer result = new StringBuffer();
         while (matcher.find()) {
             if (showUsername && !profile.username.isEmpty()
@@ -679,7 +697,11 @@ public final class UserService {
                 continue;
             }
             boolean display = forceDisplay || isDisplayIdentity(transformed, matcher.start(), matcher.end());
-            String replacement = display ? displayName(profile, minecraftName, !rankReplaced, showUsername) : nickHideName(profile, minecraftName);
+            // Each occurrence (sender, mention, kill feed...) gets the faked rank unless one already precedes it.
+            boolean rankBefore = rankPrecedes(transformed.substring(Math.max(0, matcher.start() - 48), matcher.start()), profile.rank);
+            // A plain mention inside a message body ("hello notmynick") shows only the NickHide name.
+            boolean mention = body >= 0 && matcher.start() >= body && !rankBefore;
+            String replacement = display && !mention ? displayName(profile, minecraftName, !rankBefore, showUsername) : nickHideName(profile, minecraftName);
             matcher.appendReplacement(result, Matcher.quoteReplacement(replacement));
         }
         matcher.appendTail(result);
@@ -712,11 +734,23 @@ public final class UserService {
         return result.toString();
     }
 
-    private static boolean hasRankBeforeName(String text, String minecraftName, String formatting) {
-        Matcher matcher = Pattern.compile("(?i)" + formatting + "\\[([^\\]]+)\\]" + formatting + "\\s*(?="
-            + Pattern.quote(minecraftName) + "(?![A-Za-z0-9_]))").matcher(text);
-        while (matcher.find()) if (supportedRank(matcher.group(1))) return true;
-        return false;
+    /** The first ": " (colour codes allowed around it) separates a chat sender from the message body. */
+    private static final Pattern MESSAGE_SEPARATOR = Pattern.compile(":(?:\\u00a7[0-9A-FK-ORa-fk-or])*\\s");
+
+    /** Index where the message body starts, or -1 for lines without a sender separator. */
+    static int messageBodyStart(String text) {
+        Matcher matcher = MESSAGE_SEPARATOR.matcher(text);
+        return matcher.find() ? matcher.end() : -1;
+    }
+
+    private static final Pattern TRAILING_RANK = Pattern.compile("\\[([^\\]]+)\\]\\s*$");
+
+    /** True when the text right before a name already ends in a rank bracket (real, or this user's custom rank). */
+    static boolean rankPrecedes(String before, String rank) {
+        Matcher matcher = TRAILING_RANK.matcher(EnumChatFormatting.getTextWithoutFormattingCodes(before));
+        if (!matcher.find()) return false;
+        String found = matcher.group(1).trim();
+        return supportedRank(found) || found.equals(rank);
     }
 
     private static String displayName(PresenceProfile profile, String minecraftName, boolean includeRank, boolean showUsername) {
@@ -800,9 +834,7 @@ public final class UserService {
         return profiles;
     }
 
-    static List<IrcMessage> ircMessages(String body) { return parseIrcBatch(body, 0L).messages; }
 
-    static long ircCursor(String body, long fallback) { return parseIrcBatch(body, fallback).latest; }
 
     /** One parse per response; ordered IDs prevent duplicates and out-of-order cursor skips. */
     static IrcBatch parseIrcBatch(String body, long fallback) {
@@ -877,14 +909,13 @@ public final class UserService {
         for (TrackedPlayer player : players) {
             PresenceProfile profile = visible.get(player.getName().toLowerCase(Locale.ROOT));
             player.setMyahUser(profile != null);
-            player.setMyahProfile(profile == null ? "" : profile.displayName, profile == null ? "" : profile.rank,
-                profile == null ? "" : profile.username, profile == null ? 0 : profile.stars, profile == null ? "" : profile.cape,
-                profile != null && profile.wings, profile == null ? "" : profile.wingColor);
+            player.setMyahProfile(profile == null ? "" : profile.displayName,
+                profile == null ? "" : profile.username, profile == null ? 0 : profile.stars);
         }
     }
 
     private static void clearMarkers(Collection<TrackedPlayer> players) {
-        for (TrackedPlayer player : players) { player.setMyahUser(false); player.setMyahProfile("", "", "", 0); }
+        for (TrackedPlayer player : players) { player.setMyahUser(false); player.setMyahProfile("", "", 0); }
     }
 
     static boolean validUsername(String value) { return value != null && value.matches("[A-Za-z0-9_]{3,16}"); }

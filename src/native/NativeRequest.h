@@ -7,6 +7,6 @@ struct NativeRequest {
     wchar_t options[32768] = {};
     char property[128] = {};
     char requestId[37] = {};
-    char output[16384] = {};
+    char output[262144] = {};
     DWORD result = 1;
 };

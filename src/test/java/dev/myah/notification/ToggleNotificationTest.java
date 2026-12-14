@@ -20,11 +20,10 @@ public final class ToggleNotificationTest {
         assertTrue(value.isToggle());
     }
 
-    @Test public void worksWithoutTheWatermarkAndRespectsTheNotificationsTogglePreference() {
+    @Test public void respectsTheNotificationsTogglePreference() {
         MyahConfig config = new MyahConfig();
         config.notifications.enabled = true;
         config.notifications.sound = false;
-        config.watermark.enabled = false;
         NotificationManager manager = new NotificationManager(config);
         manager.showToggle("Watermark", false);
         assertEquals(1, manager.snapshot().size());
@@ -47,7 +46,6 @@ public final class ToggleNotificationTest {
     @Test public void defaultsOffAndDropsNotificationsWhileDisabled() {
         MyahConfig config = new MyahConfig();
         config.notifications.sound = false;
-        assertFalse(config.watermark.enabled);
         assertFalse(config.notifications.enabled);
         NotificationManager manager = new NotificationManager(config);
         manager.showToggle("ItemAlerts", true);

@@ -99,11 +99,6 @@ public final class MusicService {
             milliseconds(fields[4]), "Playing".equalsIgnoreCase(decoded(fields[6])), decodedArtwork(fields[5]));
     }
 
-    public static String formatRemaining(long milliseconds) {
-        long seconds = Math.max(0L, milliseconds / 1000L);
-        return String.format(Locale.ROOT, "-%d:%02d", seconds / 60L, seconds % 60L);
-    }
-
     private static String execute(String... command) throws Exception {
         Process process = new ProcessBuilder(command).redirectErrorStream(true).start();
         final ByteArrayOutputStream output = new ByteArrayOutputStream();

@@ -12,7 +12,6 @@ import dev.myah.ui.clickgui.component.setting.ModeSettingComponent;
 import dev.myah.ui.clickgui.component.setting.MultiSelectSettingComponent;
 import dev.myah.ui.clickgui.component.setting.NumberSettingComponent;
 import dev.myah.ui.clickgui.component.setting.TextSettingComponent;
-import dev.myah.ui.UiTheme;
 import dev.myah.ui.screen.ApiSetupScreen;
 import dev.myah.ui.screen.ComponentPlaygroundScreen;
 import dev.myah.ui.screen.CosmeticsScreen;
@@ -159,6 +158,8 @@ public final class ClickGuiCatalog {
             value -> { config.snipeAlert.teamStats = value; save(); }));
         snipeAlert.add(new BooleanSettingComponent(fonts, "Gear timing", () -> config.snipeAlert.gearTiming,
             value -> { config.snipeAlert.gearTiming = value; save(); }));
+        snipeAlert.add(new BooleanSettingComponent(fonts, "Fresh accounts", () -> config.snipeAlert.freshAccounts,
+            value -> { config.snipeAlert.freshAccounts = value; save(); }));
         modules.add(snipeAlert);
 
         ModuleComponent itemAlerts = module("item-alerts", ClickGuiCategory.GAME, "ItemAlerts",
@@ -176,22 +177,6 @@ public final class ClickGuiCatalog {
             value -> { config.itemAlerts.fireballs = value; save(); }));
         itemAlerts.add(new BooleanSettingComponent(fonts, "Sharpness", () -> config.itemAlerts.sharpness,
             value -> { config.itemAlerts.sharpness = value; save(); }));
-        itemAlerts.add(new BooleanSettingComponent(fonts, "Early item flags", () -> config.itemAlerts.earlyFlags,
-            value -> { config.itemAlerts.earlyFlags = value; save(); }));
-        itemAlerts.add(new MultiSelectSettingComponent(fonts, "Items to flag", MyahConfig.EARLY_ITEM_TYPES,
-            config.itemAlerts.earlyItems, () -> save()).visibleWhen(() -> config.itemAlerts.earlyFlags));
-        itemAlerts.add(new NumberSettingComponent(fonts, "Min held count", 1D, 64D, 1D, "",
-            () -> config.itemAlerts.earlyMinimumCount, value -> { config.itemAlerts.earlyMinimumCount = (int) value; save(); })
-            .visibleWhen(() -> config.itemAlerts.earlyFlags));
-        itemAlerts.add(new ModeSettingComponent(fonts, "Early rule", MyahConfig.EARLY_ITEM_RULES,
-            () -> config.itemAlerts.earlyRule, value -> { config.itemAlerts.earlyRule = value; save(); })
-            .visibleWhen(() -> config.itemAlerts.earlyFlags));
-        itemAlerts.add(new NumberSettingComponent(fonts, "Within seconds", 1D, 3600D, 1D, "s",
-            () -> config.itemAlerts.earlySeconds, value -> { config.itemAlerts.earlySeconds = (int) value; save(); })
-            .visibleWhen(() -> config.itemAlerts.earlyFlags && !"Beds".equals(config.itemAlerts.earlyRule)));
-        itemAlerts.add(new NumberSettingComponent(fonts, "Before beds broken", 1D, 8D, 1D, "",
-            () -> config.itemAlerts.earlyBeds, value -> { config.itemAlerts.earlyBeds = (int) value; save(); })
-            .visibleWhen(() -> config.itemAlerts.earlyFlags && !"Time".equals(config.itemAlerts.earlyRule)));
         modules.add(itemAlerts);
 
         ModuleComponent armorAlerts = module("armor-alerts", ClickGuiCategory.GAME, "ArmorAlerts",
@@ -211,6 +196,15 @@ public final class ClickGuiCatalog {
         resources.add(new ActionSettingComponent(fonts, "Position", "Move HUD",
             () -> Minecraft.getMinecraft().displayGuiScreen(new HudEditorScreen(parent, HudEditorScreen.Target.RESOURCES))));
         modules.add(resources);
+
+        ModuleComponent effects = module("status-effects", ClickGuiCategory.GAME, "Status Effects",
+            "Compact active potion effects with levels and remaining time; hides when empty",
+            () -> config.statusEffects.enabled, value -> { config.statusEffects.enabled = value; save(); });
+        effects.add(new NumberSettingComponent(fonts, "Scale", 50D, 200D, 5D, "%",
+            () -> config.statusEffects.scale * 100D, value -> { config.statusEffects.scale = (float) (value / 100D); save(); }));
+        effects.add(new ActionSettingComponent(fonts, "Position", "Move HUD",
+            () -> Minecraft.getMinecraft().displayGuiScreen(new HudEditorScreen(parent, HudEditorScreen.Target.STATUS_EFFECTS))));
+        modules.add(effects);
 
         ModuleComponent bedTracker = module("bed-tracker", ClickGuiCategory.GAME, "Bed Tracker",
             "Finds your own bed at spawn and shows its distance and status on the HUD",
@@ -279,13 +273,37 @@ public final class ClickGuiCatalog {
         ModuleComponent tabStats = module("tab-stats", ClickGuiCategory.GAME, "Tab Stats",
             "Shows FKDR and winstreak after names in the tab list",
             () -> config.tabStats.enabled, value -> { config.tabStats.enabled = value; save(); });
+        tabStats.add(new BooleanSettingComponent(fonts, "Stars", () -> config.tabStats.stars,
+            value -> { config.tabStats.stars = value; save(); }));
         tabStats.add(new BooleanSettingComponent(fonts, "FKDR", () -> config.tabStats.fkdr,
             value -> { config.tabStats.fkdr = value; save(); }));
+        tabStats.add(new BooleanSettingComponent(fonts, "KDR", () -> config.tabStats.kdr,
+            value -> { config.tabStats.kdr = value; save(); }));
         tabStats.add(new BooleanSettingComponent(fonts, "Winstreak", () -> config.tabStats.winstreak,
             value -> { config.tabStats.winstreak = value; save(); }));
         tabStats.add(new BooleanSettingComponent(fonts, "Mark nicked players", () -> config.tabStats.nicked,
             value -> { config.tabStats.nicked = value; save(); }));
         modules.add(tabStats);
+
+        ModuleComponent performance = module("performance", ClickGuiCategory.CLIENT, "Performance",
+            "Lunar/Badlion-style FPS savers: unfocused FPS cap, entity culling, particle cap",
+            () -> config.performance.enabled, value -> { config.performance.enabled = value; save(); });
+        performance.add(new BooleanSettingComponent(fonts, "Limit FPS when unfocused", () -> config.performance.limitUnfocused,
+            value -> { config.performance.limitUnfocused = value; save(); }));
+        performance.add(new NumberSettingComponent(fonts, "Unfocused FPS", 5D, 120D, 5D, "",
+            () -> config.performance.unfocusedFps, value -> { config.performance.unfocusedFps = (int) value; save(); })
+            .visibleWhen(() -> config.performance.limitUnfocused));
+        performance.add(new NumberSettingComponent(fonts, "Mob render distance", 16D, 128D, 4D, " blocks",
+            () -> config.performance.mobDistance, value -> { config.performance.mobDistance = (int) value; save(); }));
+        performance.add(new NumberSettingComponent(fonts, "Armor stand distance", 8D, 128D, 4D, " blocks",
+            () -> config.performance.armorStandDistance, value -> { config.performance.armorStandDistance = (int) value; save(); }));
+        performance.add(new BooleanSettingComponent(fonts, "Skip hidden armor stands", () -> config.performance.hideHiddenArmorStands,
+            value -> { config.performance.hideHiddenArmorStands = value; save(); }));
+        performance.add(new NumberSettingComponent(fonts, "Name tag distance", 8D, 64D, 4D, " blocks",
+            () -> config.performance.nameTagDistance, value -> { config.performance.nameTagDistance = (int) value; save(); }));
+        performance.add(new NumberSettingComponent(fonts, "Particle cap", 100D, 4000D, 100D, "",
+            () -> config.performance.particleCap, value -> { config.performance.particleCap = (int) value; save(); }));
+        if (!dev.myah.core.ClientIdentity.isOneClient()) modules.add(performance); // blocked on OneClient
 
         ModuleComponent media = module("media-display", ClickGuiCategory.CLIENT, "Media Display",
             "Now playing from Spotify, YouTube, or any desktop media player",
@@ -313,6 +331,11 @@ public final class ClickGuiCatalog {
         party.add(new BooleanSettingComponent(fonts, "Accept invites from friends",
             () -> config.automation.autoPartyAccept, value -> { config.automation.autoPartyAccept = value; save(); }));
         modules.add(party);
+
+        ModuleComponent splitReminder = module("split-reminder", ClickGuiCategory.GAME, "Split Reminder",
+            "Team modes: reminds you to split when you and a teammate die together",
+            () -> config.automation.splitReminder, value -> { config.automation.splitReminder = value; save(); });
+        modules.add(splitReminder);
 
         ModuleComponent autoGg = module("auto-gg", ClickGuiCategory.GAME, "Auto GG",
             "Sends gg when a BedWars game ends",
@@ -611,6 +634,8 @@ public final class ClickGuiCatalog {
                 // Swap to the chosen layout after this click finishes processing.
                 net.minecraft.client.Minecraft.getMinecraft().addScheduledTask(dev.myah.ui.screen.ClickGuiScreens::open);
             }));
+        clickGui.add(new ModeSettingComponent(fonts, "Brand logo", MyahConfig.SUPPORTED_BRAND_LOGOS,
+            () -> config.clickGui.logo, value -> { config.clickGui.logo = value; save(); }));
         clickGui.add(new BooleanSettingComponent(fonts, "Corner artwork",
             () -> config.clickGui.showArtwork, value -> { config.clickGui.showArtwork = value; save(); }));
         clickGui.add(new KeybindSettingComponent(fonts, "Open menu",

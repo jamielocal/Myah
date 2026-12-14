@@ -108,7 +108,4 @@ public final class UiTheme {
         RenderPrimitives.roundedRect(x, y, width, 1F, 0F, DIVIDER);
     }
 
-    public static void dividerVertical(float x, float y, float height) {
-        RenderPrimitives.roundedRect(x, y, 1F, height, 0F, DIVIDER);
-    }
 }

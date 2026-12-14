@@ -4,13 +4,13 @@ import dev.myah.core.TaskExecutor;
 import dev.myah.debug.MyahLog;
 import java.io.File;
 import java.nio.file.Path;
-import java.util.concurrent.CompletableFuture;
 
 /** Credentials are deliberately stored separately from regular configuration and never logged. */
 public final class CredentialsStore {
     private final Path file;
     private final TaskExecutor executor;
     private CredentialsFile values = new CredentialsFile();
+    private boolean locked;
 
     public CredentialsStore(File minecraftConfigDirectory, TaskExecutor executor) {
         this.file = minecraftConfigDirectory.toPath().resolve("myah").resolve("credentials.json");
@@ -18,7 +18,14 @@ public final class CredentialsStore {
     }
 
     public synchronized void load() {
-        values = JsonFiles.read(file, CredentialsFile.class, new CredentialsFile());
+        try {
+            values = SecretJsonFiles.read(file, CredentialsFile.class, new CredentialsFile());
+            locked = false;
+            if (java.nio.file.Files.exists(file)) saveAsync();
+        } catch (Exception | LinkageError failure) {
+            locked = true;
+            MyahLog.warn("Credentials are locked; original files are preserved. Restore the encryption key or Windows profile.");
+        }
     }
 
     public synchronized CredentialRecord get(String providerId) {
@@ -51,12 +58,13 @@ public final class CredentialsStore {
     }
 
     private void saveAsync() {
+        if (locked) return;
         executor.submit(new Runnable() {
             @Override
             public void run() {
                 try {
                     synchronized (CredentialsStore.this) {
-                        JsonFiles.writeAtomically(file, values);
+                        if (!locked) SecretJsonFiles.write(file, values);
                     }
                 } catch (Exception exception) {
                     MyahLog.warn("Could not save credential metadata", exception);

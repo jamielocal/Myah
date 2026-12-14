@@ -66,9 +66,9 @@ static std::wstring absoluteFile(const wchar_t* path) {
 
 int wmain(int argc, wchar_t** argv) {
     try {
-        require((argc == 4 && (wcscmp(argv[3], L"--probe") == 0 || wcscmp(argv[3], L"--open-gui") == 0 || wcscmp(argv[3], L"--test-modules") == 0 || wcscmp(argv[3], L"--prepare-test-world") == 0))
-            || (argc == 5 && (wcscmp(argv[3], L"--mod") == 0 || wcscmp(argv[3], L"--test-gameplay") == 0)),
-            "Usage: myah-native-loader.exe <pid> <agent.jar> --probe | --open-gui | --test-modules | --mod <myah.jar>");
+        require((argc == 4 && (wcscmp(argv[3], L"--probe") == 0 || wcscmp(argv[3], L"--open-gui") == 0 || wcscmp(argv[3], L"--test-modules") == 0 || wcscmp(argv[3], L"--prepare-test-world") == 0 || wcscmp(argv[3], L"--cosmetics") == 0))
+            || (argc == 5 && (wcscmp(argv[3], L"--mod") == 0 || wcscmp(argv[3], L"--test-gameplay") == 0 || wcscmp(argv[3], L"--list-types") == 0 || wcscmp(argv[3], L"--cosmetics") == 0)),
+            "Usage: myah-native-loader.exe <pid> <agent.jar> --probe | --open-gui | --test-modules | --list-types <needle> | --cosmetics <on|off> | --mod <myah.jar>");
         std::wstring pidText(argv[1]);
         require(!pidText.empty() && pidText.find_first_not_of(L"0123456789") == std::wstring::npos, "PID must be a positive integer");
         unsigned long long number = std::stoull(pidText);
@@ -78,17 +78,24 @@ int wmain(int argc, wchar_t** argv) {
         std::wstring agent = absoluteFile(argv[2]);
         require(agent.find(L'=') == std::wstring::npos && agent.size() < 32768, "The agent jar path is unsupported");
         wcscpy_s(request->agentJar, agent.c_str());
-        if (wcscmp(argv[3], L"--probe") == 0 || wcscmp(argv[3], L"--test-modules") == 0 || wcscmp(argv[3], L"--prepare-test-world") == 0 || wcscmp(argv[3], L"--test-gameplay") == 0) {
+        if (wcscmp(argv[3], L"--probe") == 0 || wcscmp(argv[3], L"--test-modules") == 0 || wcscmp(argv[3], L"--prepare-test-world") == 0 || wcscmp(argv[3], L"--test-gameplay") == 0 || wcscmp(argv[3], L"--list-types") == 0 || wcscmp(argv[3], L"--cosmetics") == 0) {
             GUID id;
             require(SUCCEEDED(CoCreateGuid(&id)), "Could not create a probe request ID");
             sprintf_s(request->requestId, "%08lx-%04x-%04x-%02x%02x-%02x%02x%02x%02x%02x%02x",
                 id.Data1, id.Data2, id.Data3, id.Data4[0], id.Data4[1], id.Data4[2], id.Data4[3], id.Data4[4], id.Data4[5], id.Data4[6], id.Data4[7]);
             const char* command = wcscmp(argv[3], L"--probe") == 0 ? "myah:lunar-probe:"
                 : wcscmp(argv[3], L"--test-modules") == 0 ? "myah:lunar-test-modules:"
+                : wcscmp(argv[3], L"--list-types") == 0 ? "myah:lunar-probe:names:"
+                : wcscmp(argv[3], L"--cosmetics") == 0 ? "myah:lunar-cosmetics:"
                 : wcscmp(argv[3], L"--test-gameplay") == 0 ? "myah:lunar-test-gameplay:" : "myah:lunar-prepare-world:";
             std::string options = std::string(command) + request->requestId;
             std::wstring wideOptions(options.begin(), options.end());
             if (wcscmp(argv[3], L"--test-gameplay") == 0) wideOptions += L":" + absoluteFile(argv[4]);
+            if (wcscmp(argv[3], L"--list-types") == 0) wideOptions += L":" + std::wstring(argv[4]);
+            if (wcscmp(argv[3], L"--cosmetics") == 0) {
+                require(argc == 5 && (wcscmp(argv[4], L"on") == 0 || wcscmp(argv[4], L"off") == 0), "--cosmetics requires on or off");
+                wideOptions += L":" + std::wstring(argv[4]);
+            }
             require(wideOptions.size() < 32768, "The diagnostic request is too long");
             wcscpy_s(request->options, wideOptions.c_str());
             strcpy_s(request->property, "myah.attach.lunar.report");

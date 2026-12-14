@@ -29,7 +29,8 @@ public final class MyahChat {
     }
 
     static String formatIrc(String username, long uid, String message) {
-        return "\u00a77[\u00a7f" + safe(username) + "\u00a78#\u00a7d" + (uid > 0 ? Long.toString(uid) : "?")
+        // The server no longer sends account ids with IRC messages; show the tag only if one is present.
+        return "\u00a77[\u00a7f" + safe(username) + (uid > 0 ? "\u00a78#\u00a7d" + uid : "")
             + "\u00a77] : \u00a7f" + message;
     }
 

@@ -6,7 +6,6 @@ import dev.myah.config.MyahConfig;
 import dev.myah.chat.MyahChat;
 import dev.myah.flags.LocalPlayerFlag;
 import dev.myah.flags.UuidNormalizer;
-import dev.myah.player.ResolvedPlayer;
 import dev.myah.ui.screen.ComponentPlaygroundScreen;
 import dev.myah.ui.screen.CosmeticsScreen;
 import dev.myah.ui.screen.FriendsScreen;
@@ -91,7 +90,7 @@ public final class CommandMyah extends CommandBase {
 
     private static void queue(String game) {
         Minecraft minecraft = Minecraft.getMinecraft();
-        if (minecraft.thePlayer != null) minecraft.thePlayer.sendChatMessage("/play " + game);
+        if (minecraft.thePlayer != null) dev.myah.chat.LocalChatQueue.send("/play " + game, 10000L);
     }
 
     private void bind(String[] args) {

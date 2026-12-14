@@ -137,4 +137,15 @@ public final class LocalDisplayFakerTest {
         assertTrue(LocalDisplayFaker.TOP_TAB_TEAM.compareTo(LocalDisplayFaker.REMOTE_TOP_TAB_TEAM + "aaa") < 0);
         assertTrue((LocalDisplayFaker.REMOTE_TOP_TAB_TEAM + "zzzzzzzzzzzzzzzz").compareTo("!") < 0);
     }
+
+    @Test
+    public void stripsOnlyRealRankBracketsFromLobbyTeamPrefixes() {
+        assertEquals("", LocalDisplayFaker.stripRankPrefix("§b[MVP§c+§b] "));
+        assertEquals("§7", LocalDisplayFaker.stripRankPrefix("§7"));
+        assertEquals("§c§lR §c", LocalDisplayFaker.stripRankPrefix("§c§lR §c"));
+        assertEquals("", LocalDisplayFaker.stripRankPrefix(null));
+        assertTrue(LocalDisplayFaker.isLocalTeam(LocalDisplayFaker.REMOTE_TOP_TAB_TEAM + "jamie"));
+        assertTrue(LocalDisplayFaker.isLocalTeam("A_MVP+" + LocalDisplayFaker.REMOTE_TEAM_SUFFIX + "jamie"));
+        assertFalse(LocalDisplayFaker.isLocalTeam("A_MVP+"));
+    }
 }

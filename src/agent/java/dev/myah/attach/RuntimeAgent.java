@@ -35,10 +35,35 @@ public final class RuntimeAgent {
         }
         if ("myah:lunar-open-gui".equals(argument)) {
             if (!"true".equals(System.getProperty("myah.lunar.active"))) throw new IllegalStateException("Myah is not active in Lunar");
-            Class<?> minecraft = findLoaded(instrumentation.getAllLoadedClasses(), "net.minecraft.client.Minecraft");
+            Class<?> minecraft = gameMinecraft(instrumentation.getAllLoadedClasses());
             Class.forName("dev.myah.attach.LunarHookRelay", true, minecraft.getClassLoader())
                 .getMethod("fire", String.class, Object[].class).invoke(null, "openGui", new Object[0]);
             System.setProperty("myah.lunar.guiRequest", "ready");
+            return;
+        }
+        if (argument != null && argument.startsWith("myah:lunar-cosmetics:")) {
+            String request = argument.substring("myah:lunar-cosmetics:".length());
+            String id = request.substring(0, 36);
+            if (!java.util.UUID.fromString(id).toString().equals(id)) {
+                throw new IllegalArgumentException("Invalid Lunar cosmetics request");
+            }
+            boolean enable = request.endsWith(":on");
+            System.clearProperty(LunarRuntimeProbe.REPORT_PROPERTY);
+            System.setProperty(LunarRuntimeProbe.REPORT_PROPERTY, id + "\n" + LunarCosmeticsProbe.run(instrumentation, enable));
+            return;
+        }
+        if (argument != null && argument.startsWith(LunarRuntimeProbe.ARGUMENT + ":names:")) {
+            String request = argument.substring((LunarRuntimeProbe.ARGUMENT + ":names:").length());
+            int separator = request.indexOf(':');
+            if (separator != 36) throw new IllegalArgumentException("Invalid Lunar name request");
+            String id = request.substring(0, separator);
+            if (!java.util.UUID.fromString(id).toString().equals(id)) {
+                throw new IllegalArgumentException("Invalid Lunar name request");
+            }
+            String needle = request.substring(separator + 1);
+            System.clearProperty(LunarRuntimeProbe.REPORT_PROPERTY);
+            System.setProperty(LunarRuntimeProbe.REPORT_PROPERTY, id + "\n"
+                + LunarRuntimeProbe.names(instrumentation.getAllLoadedClasses(), needle));
             return;
         }
         if (argument != null && argument.startsWith(LunarRuntimeProbe.ARGUMENT + ":")) {
@@ -58,13 +83,24 @@ public final class RuntimeAgent {
             } catch (IllegalStateException nativeForge) {
                 // Native Forge does not have the OneClient compatibility layer.
             }
-            if (!hasMinecraftInstance(instrumentation.getAllLoadedClasses())) {
+            Class<?>[] loaded = instrumentation.getAllLoadedClasses();
+            Class<?> minecraft = gameMinecraft(loaded);
+            if (minecraft == null || !hasSingleton(minecraft)) {
                 System.setProperty("myah.attach.status", "waiting");
                 return;
             }
-            Class<?> minecraft = findLoaded(instrumentation.getAllLoadedClasses(), "net.minecraft.client.Minecraft");
             ClassLoader loader = minecraft.getClassLoader();
-            if (isLunarJar(mod)) {
+            String runtime = runtimeLabel(mod);
+            boolean badlion = isBadlion(loaded);
+            if (BADLION_RUNTIME.equals(runtime)) {
+                if (!badlion || !isBadlionGameLoader(loader)) {
+                    throw new IllegalArgumentException("The Badlion build requires a running Badlion Client 1.8.9");
+                }
+                startLunar(mod, loader, instrumentation);
+                return;
+            }
+            if (badlion) throw new IllegalArgumentException("Badlion Client needs the myah-badlion-1.8.9 build");
+            if (LUNAR_RUNTIME.equals(runtime)) {
                 if (!isIchorLoader(loader) || compatibility != null
                     || findLoaded(instrumentation.getAllLoadedClasses(), "net.minecraftforge.fml.common.Loader") != null) {
                     throw new IllegalArgumentException("The Lunar compatibility jar requires plain Lunar without an active Forge layer");
@@ -121,9 +157,18 @@ public final class RuntimeAgent {
                 cause = cause.getCause();
             }
             System.err.println("[MYAH ATTACH] Initialization failed: " + cause.getClass().getName());
+            // Some clients (Badlion) discard stderr; keep the same redacted summary readable by --probe.
+            StringBuilder summary = new StringBuilder(cause.getClass().getName());
+            // Linkage/verifier messages name only classes, methods and bytecode offsets, never user data.
+            if (cause instanceof LinkageError && cause.getMessage() != null) {
+                summary.append(": ").append(cause.getMessage(), 0, Math.min(600, cause.getMessage().length()));
+            }
+            int frames = 0;
             for (StackTraceElement frame : cause.getStackTrace()) {
                 System.err.println("[MYAH ATTACH] at " + frame);
+                if (frames++ < 12) summary.append("\n  at ").append(frame);
             }
+            System.setProperty("myah.attach.failure", summary.toString());
             throw new IllegalStateException("Runtime initialization failed: " + cause.getClass().getName());
         }
     }
@@ -141,10 +186,52 @@ public final class RuntimeAgent {
         return requested.equals(loaded) ? "ready" : "restart-required";
     }
 
+    static final String LUNAR_RUNTIME = "lunar-mcp";
+    static final String BADLION_RUNTIME = "badlion-notch";
+    /** Badlion runs vanilla's obfuscated names; {@code ave} is {@code net.minecraft.client.Minecraft}. */
+    static final String OBFUSCATED_MINECRAFT = "ave";
+
+    /** Jars that run in an isolated loader with Myah's own event bridge (Lunar and Badlion builds). */
     static boolean isLunarJar(Path path) throws Exception {
+        String runtime = runtimeLabel(path);
+        return LUNAR_RUNTIME.equals(runtime) || BADLION_RUNTIME.equals(runtime);
+    }
+
+    static String runtimeLabel(Path path) throws Exception {
         try (java.util.jar.JarFile jar = new java.util.jar.JarFile(path.toFile())) {
-            return jar.getManifest() != null && "lunar-mcp".equals(jar.getManifest().getMainAttributes().getValue("Myah-Runtime"));
+            return jar.getManifest() == null ? null : jar.getManifest().getMainAttributes().getValue("Myah-Runtime");
         }
+    }
+
+    static boolean isBadlion(Class<?>[] classes) {
+        for (Class<?> type : classes) if (type.getName().startsWith("net.badlion.")) return true;
+        return false;
+    }
+
+    /** The MCP-named Minecraft class, or Badlion's obfuscated one when that client is running. */
+    static Class<?> gameMinecraft(Class<?>[] classes) {
+        Class<?> named = findLoaded(classes, "net.minecraft.client.Minecraft");
+        if (named != null || !isBadlion(classes)) return named;
+        for (Class<?> type : classes) {
+            if (OBFUSCATED_MINECRAFT.equals(type.getName()) && isBadlionGameLoader(type.getClassLoader())) return type;
+        }
+        return null;
+    }
+
+    /**
+     * Badlion starts {@code net.minecraft.client.main.Main} directly, so vanilla is on the JDK application
+     * loader even though launchwrapper is on its classpath. Accept both in case a build switches.
+     */
+    static boolean isBadlionGameLoader(ClassLoader loader) {
+        return loader != null && (loader == ClassLoader.getSystemClassLoader() || isLaunchClassLoader(loader));
+    }
+
+    static boolean isLaunchClassLoader(ClassLoader loader) {
+        if (loader == null) return false;
+        for (Class<?> type = loader.getClass(); type != null; type = type.getSuperclass()) {
+            if ("net.minecraft.launchwrapper.LaunchClassLoader".equals(type.getName())) return true;
+        }
+        return false;
     }
 
     private static void startLunar(Path source, ClassLoader game, Instrumentation instrumentation) throws Exception {
@@ -166,7 +253,12 @@ public final class RuntimeAgent {
             for (int count; (count = input.read(buffer)) != -1;) output.write(buffer, 0, count);
             output.closeEntry();
         }
-        addForgeJar(game, relayJar);
+        if (game == ClassLoader.getSystemClassLoader()) {
+            // The JDK application loader has no public addURL; this is the supported agent route.
+            instrumentation.appendToSystemClassLoaderSearch(new java.util.jar.JarFile(relayJar.toFile()));
+        } else {
+            addForgeJar(game, relayJar);
+        }
         Class.forName("dev.myah.attach.LunarHookRelay", true, game).getMethod("connect", java.util.function.BiFunction.class);
         LunarClassLoader child = new LunarClassLoader(cached.toUri().toURL(), game);
         try {
@@ -188,18 +280,23 @@ public final class RuntimeAgent {
             Future<?> initialization = (Future<?>) bootstrap.getMethod("start", Instrumentation.class).invoke(null, instrumentation);
             initialization.get(60, TimeUnit.SECONDS);
             System.setProperty("myah.lunar.loadedJar", cached.getFileName().toString());
+            System.clearProperty("myah.attach.failure");
+            System.clearProperty("myah.attach.linkFailure");
             System.setProperty("myah.attach.status", "ready");
-            System.out.println("[MYAH ATTACH] Plain Lunar compatibility bridge initialized");
+            System.out.println("[MYAH ATTACH] Isolated compatibility bridge initialized (" + runtimeLabel(source) + ")");
         } catch (Exception | LinkageError failure) {
             child.close();
             String linking = System.getProperty("myah.lunar.linkCheck");
-            if (linking != null) System.err.println("[MYAH ATTACH] Link check failed in " + linking);
+            if (linking != null) {
+                System.err.println("[MYAH ATTACH] Link check failed in " + linking);
+                System.setProperty("myah.attach.linkFailure", linking);
+            }
             System.clearProperty("myah.lunar.linkCheck");
             throw failure;
         }
     }
 
-    private static Class<?> findLoaded(Class<?>[] classes, String name) {
+    static Class<?> findLoaded(Class<?>[] classes, String name) {
         for (Class<?> type : classes) if (name.equals(type.getName())) return type;
         return null;
     }
@@ -223,13 +320,6 @@ public final class RuntimeAgent {
                     if (contract.getName().startsWith("com.moonsworth.lunar.ichor.api.")) return true;
                 }
             }
-        }
-        return false;
-    }
-
-    private static boolean hasMinecraftInstance(Class<?>[] classes) throws IllegalAccessException {
-        for (Class<?> type : classes) {
-            if ("net.minecraft.client.Minecraft".equals(type.getName())) return hasSingleton(type);
         }
         return false;
     }

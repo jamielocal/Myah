@@ -1,16 +1,15 @@
 package dev.myah.debug;
 
-import dev.myah.config.MyahConfig;
+import java.io.IOException;
+import java.util.concurrent.CompletionException;
 import org.junit.Test;
 import static org.junit.Assert.*;
 
 public final class MyahLogTest {
-    @Test public void enablesFailureDiagnosticsWithoutTurningOnDebugHud() {
-        MyahConfig config = new MyahConfig();
-        config.developer.debug = false;
-        assertTrue(MyahLog.enableFailureDebug(config));
-        assertTrue(config.developer.debug);
-        assertFalse(config.developer.debugHud);
-        assertFalse(MyahLog.enableFailureDebug(config));
+    @Test public void reportsFailureTypeAndStatusWithoutLeakingExceptionMessages() {
+        Throwable failure = new CompletionException(new IOException("HTTP 503 authorization=secret body=private"));
+        assertEquals("IOException HTTP 503", MyahLog.failureDetail(failure));
+        assertEquals("Unknown error", MyahLog.failureDetail(null));
+        assertEquals("IllegalStateException", MyahLog.failureDetail(new IllegalStateException("private")));
     }
 }

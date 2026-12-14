@@ -6,11 +6,8 @@ import dev.myah.bedwars.BedWarsGameDetector;
 import dev.myah.notification.NotificationManager;
 import dev.myah.notification.NotificationType;
 import dev.myah.player.PlayerTracker;
-import com.mojang.authlib.GameProfile;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
-import net.minecraft.network.play.server.S38PacketPlayerListItem;
-import net.minecraft.util.EnumChatFormatting;
 
 /** Developer-only fixtures. They live solely in PlayerTracker memory and never touch flags.json. */
 public final class DebugScenarioService {
@@ -66,18 +63,6 @@ public final class DebugScenarioService {
     public boolean toggleUltPacketDebug() {
         ultPacketDebug = !ultPacketDebug;
         return ultPacketDebug;
-    }
-
-    /** Logs only profile fields the server already included in received S38 updates. */
-    public void inspectPlayerListPacket(S38PacketPlayerListItem packet) {
-        if (!ultPacketDebug || games.getState() != dev.myah.bedwars.BedWarsGameState.LOBBY || packet == null) return;
-        for (S38PacketPlayerListItem.AddPlayerData entry : packet.getEntries()) {
-            GameProfile profile = entry.getProfile();
-            if (profile == null) continue;
-            String display = entry.getDisplayName() == null ? "" : EnumChatFormatting.getTextWithoutFormattingCodes(entry.getDisplayName().getUnformattedText());
-            MyahLog.info("[ult] S38 " + packet.getAction() + " uuid=" + profile.getId() + " username=" + profile.getName()
-                + " display=" + display + " ping=" + entry.getPing() + " gameMode=" + entry.getGameMode());
-        }
     }
 
     private UUID fixture(String name, int stars, double fkdr, double kdr, double wlr, int winstreak) {

@@ -56,11 +56,6 @@ public final class BedWarsGameDetector {
         transition(BedWarsGameState.IN_GAME, "developer-forced");
     }
 
-    public void clearForcedState() {
-        forced = false;
-        transition(BedWarsGameState.UNKNOWN, "developer-reset");
-    }
-
     public BedWarsGameState getState() {
         return state;
     }

@@ -4,7 +4,6 @@ import dev.myah.config.MyahConfig;
 import dev.myah.debug.MyahLog;
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -136,7 +135,7 @@ public final class PartyAutomationService {
         Minecraft.getMinecraft().addScheduledTask(new Runnable() {
             @Override public void run() {
                 Minecraft minecraft = Minecraft.getMinecraft();
-                if (minecraft.thePlayer != null) minecraft.thePlayer.sendChatMessage(command);
+                if (minecraft.thePlayer != null) dev.myah.chat.LocalChatQueue.send(command);
             }
         });
         return true;

@@ -57,6 +57,7 @@ public final class CosmeticsScreen extends MyahScreen {
             settings.enabled = !settings.enabled; save(); rebuild();
         });
         addButton("Back", 508, 20, 72, () -> mc.displayGuiScreen(parent));
+        addButton("Lunar", 484, 54, 96, () -> mc.displayGuiScreen(new LunarCosmeticsScreen(this)));
         addButton("Reload", 484, 339, 96, () -> core.cosmetics().reload());
         if (!wingsTab) addButton(settings.clothCapes ? "Cloth capes: on" : "Cloth capes: off", 196, 54, 172, () -> {
             settings.clothCapes = !settings.clothCapes; save(); rebuild();

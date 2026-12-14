@@ -33,7 +33,7 @@ public final class MyahLauncherTest {
 
     @Test public void rejectsInvalidOptionsAndUnsupportedClients() {
         for (String[] arguments : new String[][] {{"--wait", "-1"}, {"--wait", "601"}, {"--wait", "x"},
-            {"--pid", "0"}, {"--instance"}, {"--client", "badlion"}, {"--launch", "oneclient"},
+            {"--pid", "0"}, {"--instance"}, {"--client", "feather"}, {"--launch", "oneclient"},
             {"--pid", "100", "--pid", "200"}}) {
             try { MyahLauncher.Options.parse(arguments); fail(Arrays.toString(arguments)); }
             catch (IllegalArgumentException expected) { }
@@ -149,10 +149,38 @@ public final class MyahLauncherTest {
 
     @Test public void discoversOnlyPidsWithoutExposingProcessCommandLines() {
         assertEquals(Arrays.asList("123", "456"), NativeLunarLauncher.parseProcessIds("123\r\n0\r\n456\r\n123\r\nnot-a-pid\r\n-12\r\n"));
-        assertEquals("123", NativeLunarLauncher.selectProcessId(Arrays.asList("123")));
-        assertNull(NativeLunarLauncher.selectProcessId(java.util.Collections.<String>emptyList()));
-        try { NativeLunarLauncher.selectProcessId(Arrays.asList("123", "456")); fail("Ambiguous Lunar processes must require --pid"); }
+        NativeLunarLauncher.Client lunar = NativeLunarLauncher.Client.LUNAR;
+        assertEquals("123", NativeLunarLauncher.selectProcessId(Arrays.asList("123"), lunar));
+        assertNull(NativeLunarLauncher.selectProcessId(java.util.Collections.<String>emptyList(), lunar));
+        try { NativeLunarLauncher.selectProcessId(Arrays.asList("123", "456"), lunar); fail("Ambiguous Lunar processes must require --pid"); }
         catch (IllegalArgumentException expected) { assertTrue(expected.getMessage().contains("--pid")); }
+    }
+
+    @Test public void acceptsBadlionInjectionProbeAndGuiActions() {
+        MyahLauncher.Options inject = MyahLauncher.Options.parse(new String[] {"--client", "badlion", "--wait", "30"});
+        assertEquals("badlion", inject.client);
+        assertEquals(30, inject.waitSeconds);
+        assertTrue(MyahLauncher.Options.parse(new String[] {"--client", "badlion", "--probe", "--pid", "200"}).probe);
+        assertTrue(MyahLauncher.Options.parse(new String[] {"--client", "badlion", "--open-gui"}).openGui);
+        for (String[] arguments : new String[][] {{"--client", "badlion", "--list"}, {"--client", "badlion", "--instance", "x"},
+            {"--client", "badlion", "--lunar-dir", "x"}}) {
+            try { MyahLauncher.Options.parse(arguments); fail(Arrays.toString(arguments)); }
+            catch (IllegalArgumentException expected) { }
+        }
+    }
+
+    @Test public void matchesOnlyBadlion189CommandLinesForBadlionDiscovery() {
+        java.util.regex.Pattern badlion = java.util.regex.Pattern.compile(NativeLunarLauncher.Client.BADLION.commandLinePattern);
+        java.util.regex.Pattern lunar = java.util.regex.Pattern.compile(NativeLunarLauncher.Client.LUNAR.commandLinePattern);
+        String badlion189 = "javaw.exe -cp \"C:\\Users\\x\\AppData\\Roaming\\.minecraft\\versions\\BLClient\\PRODUCTION4\\1.8.9\\BLClient.jar;"
+            + "C:\\lib\\gson.jar\" net.minecraft.client.main.Main --version 1.8.9";
+        String badlionModern = "javaw.exe -cp \"C:\\x\\versions\\BLClient\\PRODUCTION4\\1.21.4\\BLClient.jar\" net.minecraft.client.main.Main";
+        String lunarClient = "javaw.exe -cp lunar.jar com.moonsworth.lunar.genesis.Genesis --version 1.8.9";
+        assertTrue(badlion.matcher(badlion189).find());
+        assertFalse(badlion.matcher(badlionModern).find());
+        assertFalse(badlion.matcher(lunarClient).find());
+        assertTrue(lunar.matcher(lunarClient).find());
+        assertFalse(lunar.matcher(badlion189).find());
     }
 
     @Test public void keepsNativeArgumentsSeparateWhenPathsContainSpacesAndShellCharacters() {

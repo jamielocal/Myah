@@ -15,7 +15,6 @@ import dev.myah.render.hud.HeightLimitRenderer;
 import dev.myah.render.hud.NotificationRenderer;
 import dev.myah.render.hud.StatsOverlayRenderer;
 import dev.myah.render.hud.FreeCompassRenderer;
-import dev.myah.ui.screen.ApiSetupScreen;
 import dev.myah.ui.screen.AccountsScreen;
 import dev.myah.ui.screen.UserSetupScreen;
 import dev.myah.ui.clickgui.input.InputBinding;
@@ -28,6 +27,7 @@ import net.minecraft.client.gui.GuiButton;
 import net.minecraft.client.gui.GuiChat;
 import net.minecraft.client.gui.GuiMainMenu;
 import net.minecraft.client.gui.GuiMultiplayer;
+import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.gui.GuiTextField;
 import net.minecraft.client.gui.inventory.GuiContainer;
 import net.minecraft.client.gui.ScaledResolution;
@@ -74,6 +74,10 @@ public final class ClientEvents {
     }
 
     private static final int ACCOUNTS_BUTTON_ID = 76124;
+    private static final String LUNAR_MENU_ADDER = "com.moonsworth.lunar.c.f.b.e";
+    private GuiScreen lastMenuScreen;
+    /** lunar's main menu screen package: com.moonsworth.lunar.legacy.wrapper.d.b.f */
+    private static final String LUNAR_MAIN_MENU_PREFIX = "com.moonsworth.lunar.";
     private static net.minecraft.client.gui.GuiScreen pendingScreen;
     private static boolean cryptoPromptShown;
     private final StatsOverlayRenderer overlay = new StatsOverlayRenderer(MyahCore.get().config().get(), MyahCore.get().players(), MyahCore.get().displayOverrides(), MyahCore.get().fonts());
@@ -84,6 +88,8 @@ public final class ClientEvents {
     private final dev.myah.render.hud.SessionStatsRenderer sessionStats = new dev.myah.render.hud.SessionStatsRenderer(
         MyahCore.get().config().get(), MyahCore.get().sessionStats(), MyahCore.get().fonts());
     private final dev.myah.render.hud.ResourceCountRenderer resourceCount = new dev.myah.render.hud.ResourceCountRenderer(
+        MyahCore.get().config().get(), MyahCore.get().fonts());
+    private final dev.myah.render.hud.StatusEffectsRenderer statusEffects = new dev.myah.render.hud.StatusEffectsRenderer(
         MyahCore.get().config().get(), MyahCore.get().fonts());
     private final dev.myah.render.hud.MediaDisplayRenderer mediaDisplay = new dev.myah.render.hud.MediaDisplayRenderer(
         MyahCore.get().config().get(), MyahCore.get().music(), MyahCore.get().fonts());
@@ -109,6 +115,9 @@ public final class ClientEvents {
         if (event.phase != TickEvent.Phase.END) return;
         restoreFadedTeammates();
         Minecraft minecraft = Minecraft.getMinecraft();
+        // Deliver at most one queued local chat message, and only while Grim would not read the
+        // client as moving (see LocalChatQueue for the ChatC state it waits on).
+        dev.myah.chat.LocalChatQueue.tick(minecraft);
         if (pendingScreen != null) {
             minecraft.displayGuiScreen(pendingScreen);
             pendingScreen = null;
@@ -123,6 +132,7 @@ public final class ClientEvents {
         core.freelook().tick();
         core.hitReg().tick();
         core.games().tick();
+        core.splitReminder().tick(minecraft, core.games().getState());
         equipmentGame.tick(minecraft, core.games());
         core.bedTracker().tick(minecraft, equipmentGame, core.config().get().bedDistance);
         core.hackerAlerts().updateGame(minecraft.theWorld, core.games().getState());
@@ -432,9 +442,18 @@ public final class ClientEvents {
         ScreenBlur.capture();
     }
 
+    /**
+     * Lunar replaces the vanilla main menu with its own legacy wrapper screen,
+     * so an instanceof check against GuiMainMenu alone never matches there.
+     */
+    private static boolean isMainMenu(GuiScreen screen) {
+        if (screen instanceof GuiMainMenu) return true;
+        return screen != null && screen.getClass().getName().startsWith(LUNAR_MAIN_MENU_PREFIX);
+    }
+
     @SubscribeEvent
     public void onMainMenuInit(GuiScreenEvent.InitGuiEvent.Post event) {
-        if (!(event.gui instanceof GuiMainMenu)) return;
+        if (!isMainMenu(event.gui)) return;
         GuiButton singleplayer = null;
         for (GuiButton button : event.buttonList) {
             if (button.id == 1) { singleplayer = button; break; }
@@ -442,11 +461,13 @@ public final class ClientEvents {
         if (singleplayer == null) return;
         singleplayer.width = 98;
         event.buttonList.add(new GuiButton(ACCOUNTS_BUTTON_ID, singleplayer.xPosition + 102, singleplayer.yPosition, 98, singleplayer.height, "Accounts"));
+        // "Accounts Manager" is Lunar-only; it is added by installLunarMenuButtons through Lunar's own menu.
     }
 
     @SubscribeEvent
     public void onMainMenuAction(GuiScreenEvent.ActionPerformedEvent.Pre event) {
-        if (event.gui instanceof GuiMainMenu && event.button.id == ACCOUNTS_BUTTON_ID) {
+        if (!isMainMenu(event.gui)) return;
+        if (event.button.id == ACCOUNTS_BUTTON_ID) {
             event.setCanceled(true);
             Minecraft.getMinecraft().displayGuiScreen(new AccountsScreen(event.gui));
         }
@@ -455,6 +476,10 @@ public final class ClientEvents {
     @SubscribeEvent
     public void onMultiplayerInit(GuiScreenEvent.InitGuiEvent.Post event) {
         if (!(event.gui instanceof GuiMultiplayer)) return;
+        // Top-right corner: the bottom rows are full, and the server list starts below y=32.
+        boolean present = false;
+        for (GuiButton button : event.buttonList) present |= button.id == AccountsShortcutButton.ID;
+        if (!present) event.buttonList.add(new AccountsShortcutButton(event.gui, event.gui.width - 105, 5, 100, 20));
         try {
             ServerList servers = ReflectionHelper.getPrivateValue(GuiMultiplayer.class, (GuiMultiplayer) event.gui,
                 "savedServerList", "field_146804_i");
@@ -479,7 +504,7 @@ public final class ClientEvents {
         try {
             RenderPrimitives.restoreHudState();
             if (!(Minecraft.getMinecraft().currentScreen instanceof dev.myah.ui.screen.HudEditorScreen)) {
-                overlay.render(); sessionStats.render(); resourceCount.render(); bedTracker.render(); mediaDisplay.render();
+                overlay.render(); sessionStats.render(); resourceCount.render(); bedTracker.render(); mediaDisplay.render(); statusEffects.render();
             }
             heightLimit.render(); freeCompass.render(); debug.render();
             if (Minecraft.getMinecraft().currentScreen == null) notifications.render();
@@ -487,6 +512,76 @@ public final class ClientEvents {
             MyahCore.get().displayFaker().restoreScoreboard();
             RenderPrimitives.restoreHudState();
         }
+    }
+
+    /**
+     * Lunar never fires GuiScreenEvent.InitGuiEvent for its own menu screen, so the
+     * buttons have to be installed from a frame hook. This runs every frame, so it
+     * exits on a memoized screen identity check before doing any work.
+     */
+    @SubscribeEvent
+    public void onMainMenuFrame(net.minecraftforge.client.event.GuiScreenEvent.DrawScreenEvent.Post event) {
+        GuiScreen screen = event.gui;
+        if (screen == lastMenuScreen) return;
+        lastMenuScreen = screen;
+        installLunarMenuButtons(screen);
+    }
+
+    /**
+     * Lunar clears and rebuilds its own widget list on every layout pass, so anything
+     * appended to GuiScreen.buttonList or to Lunar il is discarded on the next rebuild.
+     * The durable hook is Lunar own adder, which registers the widget with the menu.
+     */
+    private void installLunarMenuButtons(GuiScreen screen) {
+        if (screen == null || !isMainMenu(screen)) return;
+        Object menu = screen;
+        try {
+            Class<?> adder = Class.forName(LUNAR_MENU_ADDER, false, screen.getClass().getClassLoader());
+            java.lang.reflect.Method add = null;
+            for (java.lang.reflect.Method method : adder.getMethods()) {
+                if (!method.getName().equals("b")) continue;
+                if (method.getParameterTypes().length != 1) continue;
+                add = method;
+                break;
+            }
+            if (add == null) {
+                dev.myah.debug.MyahLog.warn("Myah menu inject: no adder on " + adder.getName());
+                return;
+            }
+            Object widget = buildAccountsWidget(screen, add.getParameterTypes()[0]);
+            if (widget == null) {
+                dev.myah.debug.MyahLog.warn("Myah menu inject: no widget ctor on " + add.getParameterTypes()[0].getName());
+                return;
+            }
+            add.invoke(menu, widget);
+            dev.myah.debug.MyahLog.info("Myah menu inject: added via " + adder.getName() + "#b");
+        } catch (Throwable failure) {
+            dev.myah.debug.MyahLog.warn("Myah menu inject failed: " + failure);
+        }
+    }
+
+    private static Object buildAccountsWidget(GuiScreen screen, Class<?> widgetType) {
+        for (java.lang.reflect.Constructor<?> constructor : widgetType.getConstructors()) {
+            Class<?>[] types = constructor.getParameterTypes();
+            if (types.length != 7) continue;
+            if (!GuiScreen.class.isAssignableFrom(types[0])) continue;
+            if (types[1] != int.class || types[2] != int.class || types[3] != int.class || types[4] != int.class) continue;
+            if (types[5] != String.class || !Runnable.class.isAssignableFrom(types[6])) continue;
+            int x = screen.width / 2 - 100;
+            int y = screen.height / 4 + 48 + 24 + 24;
+            Runnable open = new Runnable() {
+                @Override
+                public void run() {
+                    Minecraft.getMinecraft().displayGuiScreen(new AccountsScreen(Minecraft.getMinecraft().currentScreen));
+                }
+            };
+            try {
+                return constructor.newInstance(screen, x, y, 200, 20, "Accounts Manager", open);
+            } catch (Throwable ignored) {
+                return null;
+            }
+        }
+        return null;
     }
 
     @SubscribeEvent
@@ -538,6 +633,8 @@ public final class ClientEvents {
         MyahCore.get().traps().onChat(message);
         MyahCore.get().partyAutomation().onChat(message);
         MyahCore.get().partyUtils().onChat(message);
+        // Runs before the display fakers rewrite names, so it sees the server's own text.
+        if (event.type != 2) MyahCore.get().splitReminder().onChat(message);
         MyahCore.get().displayFaker().rewriteChat(event);
         if (event.message != null) {
             event.message = ChatComponentUtil.applyTextRewrite(event.message,

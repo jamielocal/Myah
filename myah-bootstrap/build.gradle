@@ -10,7 +10,23 @@ buildscript {
 
 apply plugin: 'net.minecraftforge.gradle.forge'
 
-version = '1.0.0'
+repositories { mavenCentral() }
+configurations { postQuantum; bootstrapLibraries }
+dependencies {
+    postQuantum 'org.bouncycastle:bcprov-jdk18on:1.87'
+    postQuantum 'org.bouncycastle:bctls-jdk18on:1.87'
+    testCompile 'junit:junit:4.13.2'
+    bootstrapLibraries 'com.google.code.gson:gson:2.2.4'
+}
+sourceSets.main.java {
+    srcDirs 'src/main/java', '../src/main/java', '../src/agent/java'
+    include 'dev/myah/bootstrap/**', 'dev/myah/attach/LauncherIntegrity.java',
+        'dev/myah/api/network/BundledCrypto.java', 'dev/myah/api/network/CryptoPolicy.java',
+        'dev/myah/api/network/TlsPolicy.java', 'dev/myah/update/UpdateManifest.java',
+        'dev/myah/update/ReleaseTrust.java'
+}
+
+version = '261206-main (beta)'
 group = 'dev.myah'
 archivesBaseName = 'myah-bootstrap-1.8.9'
 
@@ -21,12 +37,18 @@ minecraft {
 }
 
 sourceCompatibility = targetCompatibility = '1.8'
+jar { from { configurations.bootstrapLibraries.collect { zipTree(it) } } }
 
 compileJava {
     options.encoding = 'UTF-8'
 }
 
 processResources {
+    from('../src/main/resources') { include 'assets/myah/update/release-public.pem' }
+    from(configurations.postQuantum) {
+        into 'dev/myah/crypto'
+        rename { it.replace('-jdk18on-1.87', '') }
+    }
     inputs.property 'version', project.version
     from(sourceSets.main.resources.srcDirs) {
         include 'mcmod.info'
