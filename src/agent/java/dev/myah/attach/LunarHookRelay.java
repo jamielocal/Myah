@@ -22,6 +22,12 @@ public final class LunarHookRelay {
 
     public static boolean cancel(String event, Object[] arguments) { return Boolean.TRUE.equals(rewrite(event, arguments)); }
 
+    /** A float answer from Myah, or the vanilla value when Myah is disconnected or has none. */
+    public static float number(String event, Object[] arguments, float fallback) {
+        Object value = rewrite(event, arguments);
+        return value instanceof Float ? (Float) value : fallback;
+    }
+
     private static void vanillaAction(Object screen, Object button) {
         for (Class<?> type = screen.getClass(); type != null; type = type.getSuperclass()) {
             for (java.lang.reflect.Method method : type.getDeclaredMethods()) {

@@ -63,7 +63,7 @@ final class LunarRuntimeProbe {
         }
         report.append("Loaded types do not prove compatible mappings or event delivery.\n");
         report.append("Standard Lunar runtime support is experimental; this probe does not initialize Myah.\n");
-        for (String key : new String[] {"myah.attach.status", "myah.attach.linkFailure", "myah.attach.failure", "myah.lunar.verifyFailure", "myah.lunar.active", "myah.lunar.events", "myah.lunar.ticks", "myah.lunar.frames", "myah.lunar.screen", "myah.lunar.eventFailure",
+        for (String key : new String[] {"myah.attach.status", "myah.attach.linkFailure", "myah.attach.failure", "myah.lunar.verifyFailure", "myah.hooks.animations", "myah.hooks.noHurtCam", "myah.lunar.active", "myah.lunar.events", "myah.lunar.ticks", "myah.lunar.frames", "myah.lunar.screen", "myah.lunar.eventFailure",
             "myah.lunar.mouse", "myah.lunar.gameplay", "myah.lunar.gameplay.camera", "myah.lunar.gameplay.hand", "myah.lunar.gameplay.player", "myah.lunar.gameplayFailure"}) {
             report.append(key).append(": ").append(System.getProperty(key, "unset")).append('\n');
         }
