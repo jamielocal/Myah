@@ -52,6 +52,18 @@ public final class BootstrapInstallerTest {
         assertFalse(Files.exists(root.resolve("escape.exe")));
     }
 
+    @Test public void followsDownloadsOnlyOverHttpsToGitHubHosts() {
+        assertTrue(BootstrapInstaller.allowedHost(BootstrapInstaller.MANIFEST_URL));
+        assertTrue(BootstrapInstaller.allowedHost("https://release-assets.githubusercontent.com/github-production-release-asset/1/x"));
+        assertTrue(BootstrapInstaller.allowedHost("https://objects.githubusercontent.com/a/b"));
+        assertFalse(BootstrapInstaller.allowedHost("http://github.com/jamielocal/Myah/releases/latest/download/launcher.json"));
+        assertFalse(BootstrapInstaller.allowedHost("https://github.com.evil.example/launcher.json"));
+        assertFalse(BootstrapInstaller.allowedHost("https://evilgithubusercontent.com/x"));
+        assertFalse(BootstrapInstaller.allowedHost("https://user@github.com/x"));
+        assertFalse(BootstrapInstaller.allowedHost("https://github.com:8443/x"));
+        assertFalse(BootstrapInstaller.allowedHost("not a url"));
+    }
+
     @Test public void rejectsInvalidSignaturesBeforeExtractingAnything() throws Exception {
         Path root = temporary.newFolder().toPath(); Path zip = temporary.newFile("signed.zip").toPath();
         KeyPair pair = KeyPairGenerator.getInstance("ML-DSA-65", BundledCrypto.provider()).generateKeyPair(); archive(zip, pair);
@@ -63,7 +75,7 @@ public final class BootstrapInstallerTest {
 
     private static String manifest(Path archive, KeyPair pair) throws Exception {
         JsonObject value = new JsonObject(); value.addProperty("version", "261206-main (beta)");
-        value.addProperty("signatureAlgorithm", "ML-DSA-65"); value.addProperty("url", "https://myah.novoline.lol/v1/update/launcher/download");
+        value.addProperty("signatureAlgorithm", "ML-DSA-65"); value.addProperty("url", BootstrapInstaller.DOWNLOAD_URL);
         value.addProperty("size", Files.size(archive)); value.addProperty("sha256", hash(Files.readAllBytes(archive))); value.addProperty("signature", "eA==");
         value.addProperty("signature", sign(UpdateManifest.parse(value.toString()).canonical(), pair)); return value.toString();
     }

@@ -2,18 +2,20 @@ package dev.myah.bootstrap;
 
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.lang.management.ManagementFactory;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.common.event.FMLPreInitializationEvent;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
-/** Fetches a pinned, signed launcher and targets the Minecraft JVM that loaded this mod. */
+/**
+ * Downloads and verifies the signed Myah Launcher into {@code %LOCALAPPDATA%/myah}. It only installs the
+ * launcher files: it never starts the launcher or injects anything into this Minecraft.
+ */
 @Mod(modid = MyahBootstrap.MODID, name = "Myah Bootstrap", version = MyahBootstrap.VERSION,
     clientSideOnly = true, acceptedMinecraftVersions = "[1.8.9]")
 public final class MyahBootstrap {
     public static final String MODID = "myahbootstrap";
-    public static final String VERSION = "261206-main (beta)";
+    public static final String VERSION = "261213-main (beta)";
     private static final Logger LOG = LogManager.getLogger("MyahBootstrap");
 
     @Mod.EventHandler public void preInit(FMLPreInitializationEvent event) {
@@ -31,12 +33,8 @@ public final class MyahBootstrap {
                         .getMethod("prepare", Path.class, String.class)
                         .invoke(null, Paths.get(local, "myah"), BootstrapInstaller.MANIFEST_URL);
                 }
-                String pid = ManagementFactory.getRuntimeMXBean().getName().split("@", 2)[0];
-                if (!pid.matches("[1-9][0-9]*")) throw new IllegalStateException("Minecraft PID unavailable");
-                new ProcessBuilder(executable.toString(), "--pid", pid, "--wait", "60")
-                    .directory(executable.getParent().toFile()).start();
+                LOG.info("Verified Myah launcher installed: {}", executable.getParent());
             } catch (Exception failure) {
-                // Never launch an unverified legacy installation after an update failure.
                 LOG.warn("Verified Myah launcher unavailable ({}). Original installations were preserved.", failure.getClass().getSimpleName());
             }
         }, "Myah-Bootstrap");
