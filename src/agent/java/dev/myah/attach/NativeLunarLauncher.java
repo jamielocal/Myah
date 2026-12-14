@@ -173,22 +173,29 @@ final class NativeLunarLauncher {
     }
 
     static List<String> discoverWindowsProcesses(Client client) throws Exception {
+        return new ArrayList<String>(discoverWindowsVersions(client).keySet());
+    }
+
+    static java.util.Map<String, String> discoverWindowsVersions(Client client) throws Exception {
+        java.util.Map<String, String> versions = new java.util.LinkedHashMap<String, String>();
         if (!System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("windows")) {
-            return new ArrayList<String>();
+            return versions;
         }
         String root = System.getenv("SystemRoot");
-        if (root == null) return new ArrayList<String>();
+        if (root == null) return versions;
         Path powershell = Paths.get(root, "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
-        // Only PIDs leave PowerShell; command lines and authentication arguments are never printed.
+        // Only PIDs and numeric Minecraft versions leave PowerShell; never expose launch arguments.
         String script = "Get-CimInstance Win32_Process | "
             + "Where-Object { ($_.Name -eq 'java.exe' -or $_.Name -eq 'javaw.exe') -and "
             + "$_.CommandLine -match '" + client.commandLinePattern.replace("'", "''") + "' } | "
-            + "ForEach-Object { $_.ProcessId }";
+            + "ForEach-Object { $v = '" + (client == Client.BADLION ? "1.8.9" : "unknown") + "'; "
+            + "if ($_.CommandLine -match '--version\\s+[\\x22]?([0-9]+\\.[0-9]+(?:\\.[0-9]+)?)\\b') { $v = $matches[1] }; "
+            + "[string]$_.ProcessId + '|' + $v }";
         Process query = new ProcessBuilder(powershell.toString(), "-NoProfile", "-NonInteractive", "-Command", script)
             .redirectErrorStream(true).start();
         if (!query.waitFor(10, TimeUnit.SECONDS)) {
             query.destroyForcibly();
-            return new ArrayList<String>();
+            return versions;
         }
         StringBuilder output = new StringBuilder();
         try (BufferedReader reader = new BufferedReader(new InputStreamReader(query.getInputStream(), StandardCharsets.UTF_8))) {
@@ -197,6 +204,13 @@ final class NativeLunarLauncher {
                 output.append(line).append('\n');
             }
         }
-        return query.exitValue() == 0 ? parseProcessIds(output.toString()) : new ArrayList<String>();
+        if (query.exitValue() == 0) {
+            for (String line : output.toString().split("\\r?\\n")) {
+                String[] fields = line.trim().split("\\|", -1);
+                if (fields.length == 2 && fields[0].matches("[1-9][0-9]*")
+                    && fields[1].matches("unknown|[0-9]+\\.[0-9]+(?:\\.[0-9]+)?")) versions.put(fields[0], fields[1]);
+            }
+        }
+        return versions;
     }
 }

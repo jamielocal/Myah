@@ -12,6 +12,11 @@ import org.junit.rules.TemporaryFolder;
 import static org.junit.Assert.*;
 
 public final class MyahLauncherTest {
+    @Test public void extractsOnlyMinecraftVersionFromLaunchArguments() {
+        assertEquals("1.8.9", MyahLauncher.gameVersion("Main --version 1.8.9 --other value"));
+        assertEquals("1.21.11", MyahLauncher.gameVersion("Main --version \"1.21.11\""));
+        assertEquals("unknown", MyahLauncher.gameVersion("Main --notversion 1.8.9"));
+    }
     @Test public void selectsTheRequestedInstanceWithoutGuessing() {
         MyahLauncher.Target first = new MyahLauncher.Target("100", "oneclient-a");
         MyahLauncher.Target second = new MyahLauncher.Target("200", "oneclient-b");

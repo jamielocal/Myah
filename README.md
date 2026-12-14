@@ -56,6 +56,17 @@ The release jar is written to `build/libs/`.
 
 ### Signed bootstrap and launcher
 
+Open `Myah Launcher.exe` without arguments for the dark desktop loader. It lists running supported
+clients with their Minecraft version and PID; select one to load Myah. Command-line options still work.
+
+**Install for Lunar 1.8.9** copies the verified package to `%LOCALAPPDATA%/Myah/loader`, briefly
+restarts the Lunar launcher hidden, and sets the startup agent through Lunar's own profile-settings
+API. It preserves other JVM flags, skips Badlion and other Minecraft versions, restores the selected
+profile, and checks persistence in a second launcher process. Running games stay open. Original
+profile arguments are backed up beside the installed packages. This currently supports Lunar's
+default Windows installation location. The installer depends on Lunar's internal settings API;
+an incompatible launcher update will fail verification rather than report success.
+
 Use the [current bootstrap jar](https://github.com/jamielocal/Myah/releases/latest/download/myah-bootstrap-1.8.9-261213.jar) in a
 Forge 1.8.9 mods folder, or download the [complete launcher ZIP](https://github.com/jamielocal/Myah/releases/latest/download/Myah.Launcher.zip)
 and keep its entire extracted folder together. The bootstrap verifies the pinned ML-DSA-65
@@ -67,7 +78,7 @@ Once Forge finishes loading, the bootstrap automatically starts the verified lau
 Minecraft process, which loads Myah. Use a current Java 8 runtime; Java 8u51 rejects the bundled
 crypto provider's signer and cannot download the launcher (Java 8u504 is verified).
 
-Run `Myah Launcher.exe --verify` to check an app image without attaching to Minecraft. Custom
+Run `Myah Launcher.exe --verify` to check an app image and its installer runtime dependencies without attaching to Minecraft. Custom
 `--mod` files outside the signed image require a `<mod filename>.manifest.json` sidecar signed
 with the pinned release key. `--help` and `--list` remain available without a bundle. The launcher
 uses local bundled files; the bootstrap performs the HTTPS downloads. Neither stores passwords

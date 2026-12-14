@@ -70,7 +70,7 @@ sourceSets {
 }
 dependencies { agentCompile 'com.google.code.gson:gson:2.2.4' }
 processAgentResources {
-    from('src/main/resources') { include 'assets/myah/update/release-public.pem' }
+    from('src/main/resources') { include 'assets/myah/update/release-public.pem', 'assets/myah/textures/gui/brand.png' }
     from(configurations.postQuantum) {
         into 'dev/myah/crypto'
         rename { it.replace('-jdk18on-1.87', '') }
@@ -86,6 +86,7 @@ task runtimeAgentJar(type: Jar) {
     baseName = 'myah-runtime-agent'
     manifest {
         attributes 'Agent-Class': 'dev.myah.attach.LunarAgentEntry',
+            'Premain-Class': 'dev.myah.attach.LunarAgentEntry',
             'Can-Retransform-Classes': 'true',
             'Main-Class': 'dev.myah.attach.AttachLauncher'
     }
@@ -98,6 +99,7 @@ task launcherJar(type: Jar) {
     baseName = 'myah-launcher'
     manifest {
         attributes 'Agent-Class': 'dev.myah.attach.RuntimeAgent',
+            'Premain-Class': 'dev.myah.attach.LunarStartupAgent',
             'Can-Retransform-Classes': 'true',
             'Main-Class': 'dev.myah.attach.MyahLauncher'
     }

@@ -9,6 +9,19 @@ import java.net.URLClassLoader;
 public final class LunarAgentEntry {
     private LunarAgentEntry() { }
 
+    public static void premain(String ignored, Instrumentation instrumentation) {
+        try {
+            java.nio.file.Path agent = new java.io.File(LunarAgentEntry.class.getProtectionDomain().getCodeSource().getLocation().toURI()).toPath();
+            // Keep the launcher's Gson/crypto dependencies off Lunar's application class path.
+            URLClassLoader isolated = new URLClassLoader(new URL[] {agent.resolveSibling("myah-launcher.jar").toUri().toURL()},
+                ClassLoader.getSystemClassLoader().getParent());
+            Class.forName("dev.myah.attach.LunarStartupAgent", true, isolated)
+                .getMethod("premain", String.class, Instrumentation.class).invoke(null, ignored, instrumentation);
+        } catch (Exception | LinkageError failure) {
+            System.err.println("[MYAH STARTUP] Startup agent unavailable (" + failure.getClass().getSimpleName() + ")");
+        }
+    }
+
     public static synchronized void agentmain(String argument, Instrumentation instrumentation) throws Exception {
         URL source = LunarAgentEntry.class.getProtectionDomain().getCodeSource().getLocation();
         String prefix = "myah:source:";

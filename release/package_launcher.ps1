@@ -41,8 +41,8 @@ foreach ($nativeFile in @('myah-native-loader.exe', 'myah-native-agent.dll')) {
 $jpackagePath = Join-Path $JdkHome 'bin/jpackage.exe'
 & $jpackagePath --type app-image --name 'Myah Launcher' --app-version 1.0.0 `
     --input $packageInput --dest $outputRoot --main-jar myah-launcher.jar `
-    --main-class dev.myah.attach.MyahLauncher --win-console `
-    --add-modules 'jdk.attach,java.instrument,java.logging,java.naming,java.management,jdk.crypto.ec,jdk.crypto.cryptoki,jdk.crypto.mscapi,jdk.unsupported'
+    --main-class dev.myah.attach.MyahLauncher `
+    --add-modules 'java.desktop,java.net.http,java.sql,jdk.attach,java.instrument,java.logging,java.naming,java.management,jdk.crypto.ec,jdk.crypto.cryptoki,jdk.crypto.mscapi,jdk.unsupported'
 if ($LASTEXITCODE -ne 0) { throw 'jpackage failed' }
 $lunarShortcut = @('@echo off', '"%~dp0Myah Launcher.exe" --client lunar --runtime %*', 'if errorlevel 1 pause')
 [IO.File]::WriteAllLines((Join-Path $outputRoot 'Myah Launcher/Launch Myah in Lunar.cmd'), $lunarShortcut)

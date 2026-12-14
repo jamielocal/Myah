@@ -22,6 +22,10 @@ public final class MyahLauncher {
     private MyahLauncher() { }
 
     public static void main(String[] arguments) {
+        if (arguments.length == 0) {
+            javax.swing.SwingUtilities.invokeLater(LoaderWindow::open);
+            return;
+        }
         try {
             run(Options.parse(arguments));
         } catch (IllegalArgumentException failure) {
@@ -35,7 +39,7 @@ public final class MyahLauncher {
         }
     }
 
-    private static void run(Options options) throws Exception {
+    static void run(Options options) throws Exception {
         if (options.help) {
             System.out.println("Myah Launcher - load Myah into an already-running Minecraft 1.8.9 client");
             System.out.println("  --client auto|forge|oneclient|lunar|badlion  Target loader (default: auto)");
@@ -57,6 +61,7 @@ public final class MyahLauncher {
         if (!options.list) {
             String version = LauncherIntegrity.verifyDirectory(LauncherIntegrity.imageRoot(launcherDirectory));
             if (options.verify) {
+                LunarSettingsBridge.checkRuntime();
                 System.out.println("Verified ML-DSA-65 launcher package " + version);
                 return;
             }
@@ -238,7 +243,7 @@ public final class MyahLauncher {
         return name != null && name.toLowerCase(Locale.ROOT).contains("com.moonsworth.lunar");
     }
 
-    private static List<Target> discover() throws Exception {
+    static List<Target> discover() throws Exception {
         Class<?> virtualMachine = Class.forName("com.sun.tools.attach.VirtualMachine");
         Class<?> descriptorType = Class.forName("com.sun.tools.attach.VirtualMachineDescriptor");
         List<?> descriptors = (List<?>) virtualMachine.getMethod("list").invoke(null);
@@ -253,7 +258,8 @@ public final class MyahLauncher {
                 Properties properties = (Properties) virtualMachine.getMethod("getSystemProperties").invoke(vm);
                 Path directory = Paths.get(properties.getProperty("user.dir", ""));
                 String client = lunarEntryPoint(displayName) ? "lunar" : detectClient(properties, hasForgeCompat(directory));
-                if (client != null) targets.add(new Target(id, instanceId(directory), client));
+                if (client != null) targets.add(new Target(id, instanceId(directory), client,
+                    "lunar".equals(client) ? gameVersion(properties.getProperty("sun.java.command", "")) : "1.8.9"));
             } catch (Exception unavailable) {
                 // A process can exit or disallow attach while it is being discovered.
             } finally {
@@ -263,10 +269,11 @@ public final class MyahLauncher {
         for (NativeLunarLauncher.Client client : NativeLunarLauncher.Client.values()) {
             String name = client.name().toLowerCase(Locale.ROOT);
             try {
-                for (String id : NativeLunarLauncher.discoverWindowsProcesses(client)) {
+                for (java.util.Map.Entry<String, String> process : NativeLunarLauncher.discoverWindowsVersions(client).entrySet()) {
+                    String id = process.getKey();
                     boolean known = false;
                     for (Target target : targets) if (id.equals(target.id)) { known = true; break; }
-                    if (!known) targets.add(new Target(id, name, name));
+                    if (!known) targets.add(new Target(id, name, name, process.getValue()));
                 }
             } catch (Exception unavailable) {
                 // Java Attach discovery remains available when Windows process queries are restricted.
@@ -280,6 +287,11 @@ public final class MyahLauncher {
         return value.contains("prismlauncher.entrypoint") || value.contains("multimc.entrypoint")
             || value.contains("knotclient") || value.contains("net.minecraft.client.main.main")
             || value.contains("net.minecraft.launchwrapper.launch") || lunarEntryPoint(name);
+    }
+
+    static String gameVersion(String command) {
+        java.util.regex.Matcher version = java.util.regex.Pattern.compile("--version\\s+\"?([0-9]+\\.[0-9]+(?:\\.[0-9]+)?)\\b").matcher(command);
+        return version.find() ? version.group(1) : "unknown";
     }
 
     static String detectClient(Properties properties, boolean forgeCompat) {
@@ -349,8 +361,12 @@ public final class MyahLauncher {
         final String id;
         final String instance;
         final String client;
+        final String version;
         Target(String id, String instance) { this(id, instance, "oneclient"); }
-        Target(String id, String instance, String client) { this.id = id; this.instance = instance; this.client = client; }
+        Target(String id, String instance, String client) { this(id, instance, client, "lunar".equals(client) ? "unknown" : "1.8.9"); }
+        Target(String id, String instance, String client, String version) {
+            this.id = id; this.instance = instance; this.client = client; this.version = version;
+        }
         String label() {
             return "lunar".equals(client) ? "Lunar Client" : "badlion".equals(client) ? "Badlion Client"
                 : "forge".equals(client) ? "Forge 1.8.9" : "OneClient / Forge Compat";
