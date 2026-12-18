@@ -50,6 +50,9 @@ public final class MyahConfig {
     public static final List<String> SUPPORTED_FONTS = Arrays.asList(
         "Inter", "Quicksand", "Minecraft", "Sans", "Serif", "Monospace", "Custom");
     public static final String FAKE_RANK_CUSTOM = "Custom";
+    public static final String ANIMATION_STYLE_1_7 = "1.7";
+    /** Only 1.7 so far; new styles are added here and handled in {@code OldAnimations}. */
+    public static final List<String> SUPPORTED_ANIMATION_STYLES = java.util.Collections.singletonList(ANIMATION_STYLE_1_7);
     public static final List<String> SUPPORTED_FAKE_RANKS = Arrays.asList(
         "VIP", "VIP+", "MVP", "MVP+", "MVP++", "YOUTUBE", "STAFF", FAKE_RANK_CUSTOM);
     private static final List<String> SUPPORTED_OVERLAY_COLUMNS = Arrays.asList(
@@ -408,6 +411,11 @@ public final class MyahConfig {
         public float viewModelX;
         public float viewModelY;
         public float viewModelZ;
+        /** Old first-person animations (client-side only); see {@link #SUPPORTED_ANIMATION_STYLES}. */
+        public boolean animations;
+        public String animationStyle = ANIMATION_STYLE_1_7;
+        /** Removes the camera and hand shake when the player takes damage. */
+        public boolean noHurtCam;
         /** Local directional indicator for a visible player in the current world. */
         public boolean freeCompass;
         public String freeCompassTarget = "";
@@ -550,6 +558,8 @@ public final class MyahConfig {
         fakers.customRank = normalizedCustomRank(fakers.customRank);
         fakers.fakeStars = clamp(fakers.fakeStars, 1, 1000);
         utilities.spoofedFps = clamp(utilities.spoofedFps, 1, 10000);
+        utilities.animationStyle = SUPPORTED_ANIMATION_STYLES.contains(utilities.animationStyle)
+            ? utilities.animationStyle : ANIMATION_STYLE_1_7;
         utilities.viewModelScale = finiteClamp(utilities.viewModelScale, .5F, 1.5F, 1F);
         utilities.viewModelX = finiteClamp(utilities.viewModelX, -1F, 1F, 0F);
         utilities.viewModelY = finiteClamp(utilities.viewModelY, -1F, 1F, 0F);

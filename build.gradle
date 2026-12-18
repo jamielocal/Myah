@@ -29,7 +29,7 @@ dependencies {
     postQuantum 'org.bouncycastle:bctls-jdk18on:1.87'
 }
 
-version = '261213-main (beta)'
+version = '261214-main (beta)'
 group = 'dev.myah'
 archivesBaseName = 'myah-1.8.9'
 

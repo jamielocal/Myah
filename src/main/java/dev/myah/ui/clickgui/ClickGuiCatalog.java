@@ -565,6 +565,17 @@ public final class ClickGuiCatalog {
             value -> { config.utilities.viewModelZ = (float) value; save(); }));
         modules.add(viewModel);
 
+        ModuleComponent animations = module("animations", ClickGuiCategory.CLIENT, "Animations",
+            "Old first-person animations: swing while blocking, eating, drinking or drawing a bow (visual only)",
+            () -> config.utilities.animations, value -> { config.utilities.animations = value; save(); });
+        animations.add(new ModeSettingComponent(fonts, "Style", MyahConfig.SUPPORTED_ANIMATION_STYLES,
+            () -> config.utilities.animationStyle, value -> { config.utilities.animationStyle = value; save(); }));
+        modules.add(animations);
+
+        modules.add(module("no-hurt-cam", ClickGuiCategory.CLIENT, "NoHurtCam",
+            "Removes the camera and hand shake when you take damage",
+            () -> config.utilities.noHurtCam, value -> { config.utilities.noHurtCam = value; save(); }));
+
         ModuleComponent rankFaker = module("rank-faker", ClickGuiCategory.CLIENT, "RankFaker",
             "Shows your chosen rank in tab, name tags, and chat on any server",
             () -> config.fakers.rankFaker, value -> { config.fakers.rankFaker = value; save(); });

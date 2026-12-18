@@ -234,6 +234,8 @@ public final class MyahCore {
         ClientEvents clientEvents = new ClientEvents();
         events.accept(MinecraftForge.EVENT_BUS, clientEvents);
         events.accept(FMLCommonHandler.instance().bus(), clientEvents);
+        dev.myah.render.OldAnimations animations = new dev.myah.render.OldAnimations();
+        events.accept(FMLCommonHandler.instance().bus(), animations);
         // Performance hooks are blocked on OneClient (its own renderer and Forge Compat layer).
         if (!ClientIdentity.isOneClient()) {
             dev.myah.performance.PerformanceEvents performance = new dev.myah.performance.PerformanceEvents(config.get());

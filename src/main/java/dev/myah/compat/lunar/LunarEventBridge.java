@@ -191,6 +191,12 @@ public final class LunarEventBridge implements ClassFileTransformer {
         try {
             if ("viewModel".equals(event)) {
                 dev.myah.core.ViewModelHook.apply();
+            } else if ("animationSwing".equals(event)) {
+                return dev.myah.render.OldAnimations.usingSwing(0F);
+            } else if ("hurtCameraPre".equals(event)) {
+                dev.myah.core.ViewModelHook.hurtCameraPre();
+            } else if ("hurtCameraPost".equals(event)) {
+                dev.myah.core.ViewModelHook.hurtCameraPost();
             } else if ("openGui".equals(event)) {
                 Minecraft.getMinecraft().addScheduledTask(() -> dev.myah.ui.screen.ClickGuiScreens.open());
             } else if ("tickStart".equals(event)) {

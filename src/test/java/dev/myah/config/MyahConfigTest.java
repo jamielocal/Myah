@@ -348,7 +348,7 @@ public final class MyahConfigTest {
 
         assertEquals(MyahConfig.USER_SERVICE_URL, config.users.serviceUrl);
         config.version = 23;
-        config.users.serviceUrl = "wss://206.217.141.184:3712/v1/socket";
+        config.users.serviceUrl = "wss://203.0.113.10:3712/v1/socket";
         config.migrate();
         assertEquals(MyahConfig.USER_SERVICE_URL, config.users.serviceUrl);
         config.users.serviceMode = "local";
